@@ -127,6 +127,9 @@ class _StudentPortalShellState extends State<StudentPortalShell> {
               children: [
                 _PortalTopBar(
                   initials: portalInitials(widget.student.studentName),
+                  session: widget.student.currentSession.trim().isNotEmpty
+                      ? widget.student.currentSession
+                      : widget.student.sessionEnrolled,
                 ),
                 Expanded(
                   child: IndexedStack(index: _currentIndex, children: pages),
@@ -172,9 +175,13 @@ class _StudentPortalShellState extends State<StudentPortalShell> {
 }
 
 class _PortalTopBar extends StatelessWidget {
-  const _PortalTopBar({required this.initials});
+  const _PortalTopBar({required this.initials, required this.session});
 
   final String initials;
+
+  /// The student's current academic session (e.g. "Spring 2026"), shown as a
+  /// brass-dot badge so the active session is always visible — matching CSEXAM.
+  final String session;
 
   @override
   Widget build(BuildContext context) {
@@ -223,12 +230,16 @@ class _PortalTopBar extends StatelessWidget {
               children: [
                 Text(
                   'AUST Student Portal',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
                   'Department of Computer Science',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -236,6 +247,43 @@ class _PortalTopBar extends StatelessWidget {
               ],
             ),
           ),
+          if (session.trim().isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: PortalColors.textPrimary,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFC9A227),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 96),
+                    child: Text(
+                      session.trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           const AppearanceButton(),
           IconButton(
             tooltip: 'Notifications',
