@@ -25,14 +25,24 @@ const String kActiveSessionSegment = String.fromEnvironment(
 /// Collections that live under the session segment. Everything else (accounts,
 /// FYP, app control) stays global under 'data'.
 const Set<String> kSessionScopedCollections = {
+  // Attendance + exam data
   'attendance_scans',
   'exam_students',
   'exam_halls',
   'exam_sheets',
   'exam_records',
   'exam_ufm',
-  'slot_slots',
   'exam_deleted',
+  // Per-slot attendance collection
+  'slot_slots',
+  'slot_rows',
+  'slot_receipts',
+  'slot_contributions',
+  // Assessments + marks
+  'cloud_assignments',
+  'cloud_submissions',
+  // Answer sheets
+  'cloud_paper_batches',
 };
 
 class FirebasePaths {

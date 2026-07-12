@@ -31,7 +31,13 @@ const inventory = [
   { name: 'exam_records', scope: true, note: 'attendance records' },
   { name: 'exam_ufm', scope: true, note: 'UFM cases' },
   { name: 'slot_slots', scope: true, note: 'per-slot attendance' },
+  { name: 'slot_rows', scope: true, note: 'per-slot attendance rows' },
+  { name: 'slot_receipts', scope: true, note: 'per-slot receipts' },
+  { name: 'slot_contributions', scope: true, note: 'per-slot contributions' },
   { name: 'exam_deleted', scope: true, note: 'tombstones (follow their data)' },
+  { name: 'cloud_assignments', scope: true, note: 'assessments' },
+  { name: 'cloud_submissions', scope: true, note: 'marks / attempts' },
+  { name: 'cloud_paper_batches', scope: true, note: 'answer sheets' },
   { name: 'cloud_credentials', scope: false, note: 'user accounts — GLOBAL' },
   // FYP — DECISION PENDING. Marked global for now (FYP spans a whole year).
   { name: 'cloud_fyp_groups', scope: false, note: 'FYP (decision pending)' },

@@ -36,8 +36,14 @@ const scopedCollections = [
   'exam_sheets',
   'exam_records',
   'exam_ufm',
-  'slot_slots',
   'exam_deleted',
+  'slot_slots',
+  'slot_rows',
+  'slot_receipts',
+  'slot_contributions',
+  'cloud_assignments', // assessments
+  'cloud_submissions', // marks / attempts
+  'cloud_paper_batches', // answer sheets
 ];
 
 initializeApp({ credential: applicationDefault() });
