@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/answer_sheet_repository.dart';
@@ -13,6 +12,10 @@ import '../ui/student_portal_shell.dart';
 /// hall QR in **Issue** mode when handing papers to teachers, and in **Return**
 /// mode when the marked papers come back. The lists show who is holding papers
 /// and who has submitted.
+enum _GroupBy { teacher, program }
+
+enum _Filter { remaining, submitted }
+
 class AnswerSheetTrackerPage extends StatefulWidget {
   const AnswerSheetTrackerPage({super.key});
 
@@ -35,6 +38,8 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
   final _pasteController = TextEditingController();
 
   bool _isReturn = false; // false = Issue, true = Return
+  _GroupBy _groupBy = _GroupBy.teacher;
+  _Filter _filter = _Filter.remaining;
   bool _loading = true;
   List<PaperBatch> _batches = const [];
   String? _message;
@@ -248,43 +253,85 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                _SectionHeader(
-                  icon: Icons.pending_actions_rounded,
-                  title: 'Out for marking (with teachers)',
-                  count: out.length,
+                const SizedBox(height: 16),
+                // A teacher submits their marked sheets: pick the teacher, tick
+                // the subject(s) they returned. QR (Return mode) still works.
+                FilledButton.icon(
+                  onPressed: out.isEmpty ? null : _openTeacherSubmit,
+                  icon: const Icon(Icons.how_to_reg_rounded, size: 18),
+                  label: const Text('Teacher submitted answer sheets'),
                 ),
-                const SizedBox(height: 8),
-                if (out.isEmpty)
-                  const _EmptyHint(
-                    'Scan a program/hall QR in Issue mode to hand papers out.',
-                  )
-                else
-                  for (final batch in out)
-                    _BatchTile(
-                      batch: batch,
-                      onTap: () => _toggle(batch),
-                    ),
-                const SizedBox(height: 18),
-                _SectionHeader(
-                  icon: Icons.assignment_turned_in_rounded,
-                  title: 'Returned (submitted)',
-                  count: returned.length,
+                const SizedBox(height: 16),
+                _GroupFilterBar(
+                  groupBy: _groupBy,
+                  filter: _filter,
+                  remainingCount: out.length,
+                  submittedCount: returned.length,
+                  onGroupBy: (g) => setState(() => _groupBy = g),
+                  onFilter: (f) => setState(() => _filter = f),
                 ),
-                const SizedBox(height: 8),
-                if (returned.isEmpty)
-                  const _EmptyHint(
-                    'Scan in Return mode when a teacher submits their bundle.',
-                  )
-                else
-                  for (final batch in returned)
-                    _BatchTile(
-                      batch: batch,
-                      onTap: () => _toggle(batch),
-                    ),
+                const SizedBox(height: 12),
+                ..._buildGroupedList(
+                  _filter == _Filter.remaining ? out : returned,
+                ),
               ],
             ),
     );
+  }
+
+  /// Groups the filtered batches by teacher or program, each group a card of
+  /// tickable subjects. Ticking marks that bundle submitted (or back to
+  /// pending) — the "checklist" entry path.
+  List<Widget> _buildGroupedList(List<PaperBatch> batches) {
+    if (batches.isEmpty) {
+      return [
+        _EmptyHint(
+          _filter == _Filter.remaining
+              ? 'No pending answer sheets. Scan or issue in Issue mode to hand '
+                    'papers out.'
+              : 'No submitted answer sheets yet.',
+        ),
+      ];
+    }
+    final groups = <String, List<PaperBatch>>{};
+    for (final b in batches) {
+      final key = _groupBy == _GroupBy.teacher
+          ? b.teacherLabel
+          : (b.program.trim().isEmpty ? 'Other' : b.program.trim());
+      (groups[key] ??= <PaperBatch>[]).add(b);
+    }
+    final keys = groups.keys.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return [
+      for (final k in keys)
+        _GroupBlock(
+          title: k,
+          isTeacher: _groupBy == _GroupBy.teacher,
+          batches: groups[k]!,
+          onToggle: _toggle,
+        ),
+    ];
+  }
+
+  Future<void> _openTeacherSubmit() async {
+    final out = _batches.where((b) => !b.isReturned).toList(growable: false);
+    final ids = await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (_) => _TeacherSubmitSheet(pending: out),
+    );
+    if (ids == null || ids.isEmpty) return;
+    await _repository.markReturned(ids, true);
+    await _reload();
+    if (!mounted) return;
+    setState(() {
+      _ok = true;
+      _message = '${ids.length} bundle(s) marked submitted.';
+    });
   }
 
   Future<void> _toggle(PaperBatch batch) async {
@@ -750,154 +797,295 @@ class _StatPill extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.icon,
-    required this.title,
-    required this.count,
+
+/// Group-by (teacher/program) + filter (remaining/submitted) controls.
+class _GroupFilterBar extends StatelessWidget {
+  const _GroupFilterBar({
+    required this.groupBy,
+    required this.filter,
+    required this.remainingCount,
+    required this.submittedCount,
+    required this.onGroupBy,
+    required this.onFilter,
   });
 
-  final IconData icon;
-  final String title;
-  final int count;
+  final _GroupBy groupBy;
+  final _Filter filter;
+  final int remainingCount;
+  final int submittedCount;
+  final ValueChanged<_GroupBy> onGroupBy;
+  final ValueChanged<_Filter> onFilter;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: PortalColors.subtleText),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              color: PortalColors.textPrimary,
-            ),
-          ),
+    final brand = PortalColors.brandBlue;
+    Widget chip(String label, bool selected, VoidCallback onTap) {
+      return ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onTap(),
+        selectedColor: brand.withValues(alpha: 0.16),
+        backgroundColor: Colors.white,
+        labelStyle: TextStyle(
+          color: selected ? brand : PortalColors.subtleText,
+          fontWeight: FontWeight.w700,
         ),
-        Text(
-          '$count',
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-            color: PortalColors.subtleText,
-          ),
+        side: BorderSide(color: selected ? brand : PortalColors.cardBorder),
+      );
+    }
+
+    Widget label(String text) => Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: PortalColors.subtleText,
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        label('GROUP BY'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            chip('By teacher', groupBy == _GroupBy.teacher,
+                () => onGroupBy(_GroupBy.teacher)),
+            chip('By program', groupBy == _GroupBy.program,
+                () => onGroupBy(_GroupBy.program)),
+          ],
+        ),
+        const SizedBox(height: 12),
+        label('SHOW'),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            chip('Remaining ($remainingCount)', filter == _Filter.remaining,
+                () => onFilter(_Filter.remaining)),
+            chip('Submitted ($submittedCount)', filter == _Filter.submitted,
+                () => onFilter(_Filter.submitted)),
+          ],
         ),
       ],
     );
   }
 }
 
-class _BatchTile extends StatelessWidget {
-  const _BatchTile({required this.batch, required this.onTap});
+/// A teacher/program card with its subjects as tickable rows (checklist entry).
+class _GroupBlock extends StatelessWidget {
+  const _GroupBlock({
+    required this.title,
+    required this.isTeacher,
+    required this.batches,
+    required this.onToggle,
+  });
 
-  final PaperBatch batch;
-  final VoidCallback onTap;
+  final String title;
+  final bool isTeacher;
+  final List<PaperBatch> batches;
+  final ValueChanged<PaperBatch> onToggle;
 
   @override
   Widget build(BuildContext context) {
-    final time = batch.isReturned ? batch.returnedAt : batch.issuedAt;
-    final when = time == null
-        ? ''
-        : DateFormat('dd MMM, HH:mm').format(time.toLocal());
-    final accent = batch.isReturned
-        ? const Color(0xFF047857)
-        : const Color(0xFFB45309);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
+    final brand = PortalColors.brandBlue;
+    final papers = batches.fold<int>(0, (sum, b) => sum + b.count);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: PortalColors.cardBorder),
-            ),
+        border: Border.all(color: PortalColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: accent.withValues(alpha: 0.12),
-                  child: Icon(Icons.person_outline_rounded, color: accent),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        batch.teacherLabel,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: PortalColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (batch.program.isNotEmpty) batch.program,
-                          if (batch.subject.isNotEmpty) batch.subject,
-                          if (batch.hall.isNotEmpty) 'Hall ${batch.hall}',
-                        ].join('  •  '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: PortalColors.subtleText,
-                          fontSize: 12,
-                        ),
-                      ),
-                      if (when.isNotEmpty)
-                        Text(
-                          '${batch.isReturned ? 'Returned' : 'Issued'} $when',
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                Icon(isTeacher ? Icons.person_rounded : Icons.folder_rounded,
+                    size: 18, color: brand),
                 const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${batch.count} papers',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11.5,
-                          color: accent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      batch.isReturned ? 'tap → out' : 'tap → returned',
+                Expanded(
+                  child: Text(title,
                       style: const TextStyle(
-                        fontSize: 10,
-                        color: PortalColors.subtleText,
-                      ),
-                    ),
-                  ],
+                          fontWeight: FontWeight.w800, fontSize: 15)),
                 ),
+                Text('${batches.length} · $papers papers',
+                    style: TextStyle(
+                        color: PortalColors.subtleText, fontSize: 12)),
               ],
             ),
           ),
-        ),
+          const Divider(height: 1),
+          for (final b in batches)
+            CheckboxListTile(
+              value: b.isReturned,
+              onChanged: (_) => onToggle(b),
+              dense: true,
+              activeColor: brand,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                b.subject.trim().isEmpty ? '(subject not set)' : b.subject,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                [
+                  isTeacher ? b.program : b.teacherLabel,
+                  '${b.count} papers',
+                  if (b.hall.trim().isNotEmpty) b.hall,
+                ].where((e) => e.trim().isNotEmpty).join(' · '),
+                style: TextStyle(color: PortalColors.subtleText, fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Teacher-submit sheet: pick a teacher (from pending bundles), tick the
+/// subject(s) they returned, confirm. Returns the selected bundle ids.
+class _TeacherSubmitSheet extends StatefulWidget {
+  const _TeacherSubmitSheet({required this.pending});
+  final List<PaperBatch> pending;
+
+  @override
+  State<_TeacherSubmitSheet> createState() => _TeacherSubmitSheetState();
+}
+
+class _TeacherSubmitSheetState extends State<_TeacherSubmitSheet> {
+  String? _teacher;
+  final Set<String> _selected = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = PortalColors.brandBlue;
+    final teachers = <String>{for (final b in widget.pending) b.teacherLabel}
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final theirs = _teacher == null
+        ? const <PaperBatch>[]
+        : widget.pending
+            .where((b) => b.teacherLabel == _teacher)
+            .toList(growable: false);
+    final allSelected = theirs.isNotEmpty && _selected.length == theirs.length;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.how_to_reg_rounded, color: brand),
+              const SizedBox(width: 8),
+              const Text('Teacher submitted sheets',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const Spacer(),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
+          Text(
+            'Pick the teacher, then tick the subject(s) they handed back.',
+            style: TextStyle(color: PortalColors.subtleText, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            initialValue: _teacher,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Teacher',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: [
+              for (final t in teachers)
+                DropdownMenuItem(
+                    value: t,
+                    child: Text(t, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() {
+              _teacher = v;
+              _selected.clear();
+            }),
+          ),
+          if (_teacher != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text('Subjects (${theirs.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => setState(() {
+                    if (allSelected) {
+                      _selected.clear();
+                    } else {
+                      _selected
+                        ..clear()
+                        ..addAll(theirs.map((b) => b.id));
+                    }
+                  }),
+                  child: Text(allSelected ? 'Clear' : 'Select all'),
+                ),
+              ],
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final b in theirs)
+                      CheckboxListTile(
+                        value: _selected.contains(b.id),
+                        onChanged: (v) => setState(() {
+                          if (v == true) {
+                            _selected.add(b.id);
+                          } else {
+                            _selected.remove(b.id);
+                          }
+                        }),
+                        dense: true,
+                        activeColor: brand,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(b.subject.trim().isEmpty
+                            ? '(subject not set)'
+                            : b.subject),
+                        subtitle: Text(
+                          '${b.program} · ${b.count} papers',
+                          style: TextStyle(
+                              color: PortalColors.subtleText, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, _selected.toList()),
+                icon: const Icon(Icons.check_rounded, size: 18),
+                label: Text('Mark ${_selected.length} submitted'),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

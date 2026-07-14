@@ -209,6 +209,26 @@ class AnswerSheetRepository {
     CloudSyncService.instance.pushModulesSoon('answerSheets');
   }
 
+  /// Sets [returned] on many bundles at once (checklist / teacher-submit).
+  /// Idempotent — unlike toggleStatus it always lands on the given status.
+  Future<void> markReturned(List<String> ids, bool returned) async {
+    if (ids.isEmpty) return;
+    final db = _requireDb();
+    final now = DateTime.now().toIso8601String();
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.update(
+        'paper_batches',
+        returned
+            ? {'status': 'returned', 'returned_at': now}
+            : {'status': 'issued', 'issued_at': now, 'returned_at': null},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<List<PaperBatch>> loadAll() async {
     final rows = await _requireDb().query(
       'paper_batches',
