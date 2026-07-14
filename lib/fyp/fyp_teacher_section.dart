@@ -13,6 +13,7 @@ import 'fyp_allocation_pdf.dart';
 import 'fyp_groups_tabs.dart';
 import 'fyp_consent_pdf.dart';
 import 'fyp_evaluation_pdf.dart';
+import 'fyp_examiner_marks_page.dart';
 import 'fyp_group_models.dart';
 import 'fyp_idea_pdf.dart';
 import 'fyp_meeting_pdf.dart';
@@ -360,6 +361,24 @@ class _ExaminationTab extends StatelessWidget {
                   ? 'Viva LIVE — open turn queue'
                   : 'Set up / start viva turn queue',
             ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: groups.isEmpty
+                ? null
+                : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => FypExaminerMarksPage(
+                          examinerName: teacher.name,
+                          repo: repo,
+                        ),
+                      ),
+                    ),
+            icon: const Icon(Icons.grade_rounded),
+            label: const Text('Enter marks (list) + PDF'),
           ),
         ),
         const SizedBox(height: 16),

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'fyp_codec.dart';
+import 'fyp_examiner_marks.dart';
 import 'fyp_group_models.dart';
 import 'fyp_models.dart';
 
@@ -28,6 +29,7 @@ class FypRepository extends ChangeNotifier {
   final List<FypPanel> _panels = [];
   final List<FypMeeting> _meetings = [];
   final List<FypVivaSession> _vivaSessions = [];
+  final List<FypExaminerMark> _examinerMarks = [];
 
   // Tombstones: id → deletedAt (ISO). A delete must REACH other devices, not
   // just vanish locally — without these, every other phone kept re-pushing the
@@ -51,6 +53,7 @@ class FypRepository extends ChangeNotifier {
   List<FypPanel> get panels => List.unmodifiable(_panels);
   List<FypMeeting> get meetings => List.unmodifiable(_meetings);
   List<FypVivaSession> get vivaSessions => List.unmodifiable(_vivaSessions);
+  List<FypExaminerMark> get examinerMarks => List.unmodifiable(_examinerMarks);
   Map<String, String> get deletedGroupTombstones =>
       Map.unmodifiable(_deletedGroups);
   Map<String, String> get deletedPanelTombstones =>
@@ -131,6 +134,9 @@ class FypRepository extends ChangeNotifier {
       _vivaSessions
         ..clear()
         ..addAll(readList('viva', FypVivaSession.fromJson));
+      _examinerMarks
+        ..clear()
+        ..addAll(readList('examinerMarks', FypExaminerMark.fromMap));
       _coordinators
         ..clear()
         ..addAll(_parseCoordinatorNames(decoded));
@@ -387,6 +393,7 @@ class FypRepository extends ChangeNotifier {
         'meetingLogs': [for (final l in _meetingLogs) meetingLogToMap(l)],
         'consents': [for (final c in _consents) consentToMap(c)],
         'srs': [for (final s in _srsDocuments) srsToMap(s)],
+        'examinerMarks': [for (final m in _examinerMarks) m.toMap()],
         'groups': [for (final g in _groups) g.toJson()],
         'panels': [for (final p in _panels) p.toJson()],
         'meetings': [for (final m in _meetings) m.toJson()],
@@ -402,6 +409,30 @@ class FypRepository extends ChangeNotifier {
     } catch (e) {
       debugPrint('FYP store save failed: $e');
     }
+  }
+
+  /// This examiner's saved marks for one group.
+  List<FypExaminerMark> examinerMarksFor(String examinerName, String groupId) {
+    final who = examinerName.trim().toLowerCase();
+    return _examinerMarks
+        .where((m) =>
+            m.groupId == groupId && m.examinerName.trim().toLowerCase() == who)
+        .toList(growable: false);
+  }
+
+  /// Upserts a batch of examiner marks (fast list entry) by their stable id,
+  /// then persists via the debounced save.
+  void saveExaminerMarks(List<FypExaminerMark> marks) {
+    if (marks.isEmpty) return;
+    for (final mark in marks) {
+      final i = _examinerMarks.indexWhere((e) => e.id == mark.id);
+      if (i >= 0) {
+        _examinerMarks[i] = mark;
+      } else {
+        _examinerMarks.add(mark);
+      }
+    }
+    notifyListeners();
   }
 
   /// Every notify also schedules a debounced save, so ALL existing mutators
