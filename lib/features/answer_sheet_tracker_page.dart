@@ -308,9 +308,58 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
           title: k,
           isTeacher: _groupBy == _GroupBy.teacher,
           batches: groups[k]!,
+          submitted: _filter == _Filter.submitted,
           onToggle: _toggle,
+          onToggleAll: (v) => _toggleGroup(k, groups[k]!, v),
         ),
     ];
+  }
+
+  /// Marks every bundle of one program/teacher submitted (or back to pending)
+  /// in a single click — the "check the whole program at once" checkbox.
+  Future<void> _toggleGroup(
+    String groupTitle,
+    List<PaperBatch> batches,
+    bool submitted,
+  ) async {
+    if (batches.isEmpty) return;
+    final what = _groupBy == _GroupBy.teacher ? 'teacher' : 'program';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          'Mark all ${batches.length} bundle(s) '
+          '${submitted ? 'submitted' : 'pending'}?',
+        ),
+        content: Text(
+          'Every answer-sheet bundle in $what "$groupTitle" will be marked '
+          '${submitted ? 'submitted (returned)' : 'pending (out for marking)'} '
+          'at once — whether it was issued by scan or by hand.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(submitted ? 'Mark submitted' : 'Mark pending'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _repository.markReturned(
+      batches.map((b) => b.id).toList(growable: false),
+      submitted,
+    );
+    await _reload();
+    if (!mounted) return;
+    setState(() {
+      _ok = true;
+      _message = '${batches.length} bundle(s) in "$groupTitle" marked '
+          '${submitted ? 'submitted' : 'pending'}.';
+    });
   }
 
   Future<void> _openTeacherSubmit() async {
@@ -880,13 +929,17 @@ class _GroupBlock extends StatelessWidget {
     required this.title,
     required this.isTeacher,
     required this.batches,
+    required this.submitted,
     required this.onToggle,
+    required this.onToggleAll,
   });
 
   final String title;
   final bool isTeacher;
   final List<PaperBatch> batches;
+  final bool submitted;
   final ValueChanged<PaperBatch> onToggle;
+  final ValueChanged<bool> onToggleAll;
 
   @override
   Widget build(BuildContext context) {
@@ -903,9 +956,19 @@ class _GroupBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
             child: Row(
               children: [
+                Tooltip(
+                  message: submitted
+                      ? 'Mark whole ${isTeacher ? 'teacher' : 'program'} pending'
+                      : 'Mark whole ${isTeacher ? 'teacher' : 'program'} submitted',
+                  child: Checkbox(
+                    value: submitted,
+                    activeColor: brand,
+                    onChanged: (v) => onToggleAll(v ?? !submitted),
+                  ),
+                ),
                 Icon(isTeacher ? Icons.person_rounded : Icons.folder_rounded,
                     size: 18, color: brand),
                 const SizedBox(width: 8),
