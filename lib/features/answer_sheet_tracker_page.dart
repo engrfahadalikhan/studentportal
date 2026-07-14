@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/answer_sheet_repository.dart';
@@ -86,6 +87,29 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
         rawPayload: payload,
         isReturn: _isReturn,
       );
+      await _reload();
+      if (!mounted) return;
+      setState(() {
+        _ok = true;
+        _message = result.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _ok = false;
+        _message = error is FormatException ? error.message : error.toString();
+      });
+    }
+  }
+
+  /// Loads the Final_Term_26 (193-row) datesheet shipped inside the APK —
+  /// no file transfer needed. Seed-only: adds missing bundles as pending and
+  /// never touches bundles that already exist (returned stays returned), so
+  /// tapping it again is always safe.
+  Future<void> _loadBuiltin193() async {
+    try {
+      final raw = await rootBundle.loadString('assets/datesheet_193.json');
+      final result = await _repository.seedBatches(raw);
       await _reload();
       if (!mounted) return;
       setState(() {
@@ -280,6 +304,12 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
                   onPressed: _importDatesheetFile,
                   icon: const Icon(Icons.file_open_rounded, size: 18),
                   label: const Text('Import datesheet file (all bundles)'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _loadBuiltin193,
+                  icon: const Icon(Icons.inventory_2_rounded, size: 18),
+                  label: const Text('Load built-in datesheet (Final Term 26)'),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -993,6 +1023,17 @@ class _GroupBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final brand = PortalColors.brandBlue;
     final papers = batches.fold<int>(0, (sum, b) => sum + b.count);
+    // Collapsed header shows only who + which programs — no hall/subject
+    // details until the tile is expanded.
+    final summary = <String>{
+      for (final b in batches)
+        if (isTeacher)
+          (b.program.trim().isEmpty ? 'Other' : b.program.trim())
+        else
+          b.teacherLabel,
+    }.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -1000,59 +1041,70 @@ class _GroupBlock extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: PortalColors.cardBorder),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-            child: Row(
-              children: [
-                Tooltip(
-                  message: submitted
-                      ? 'Mark whole ${isTeacher ? 'teacher' : 'program'} pending'
-                      : 'Mark whole ${isTeacher ? 'teacher' : 'program'} submitted',
-                  child: Checkbox(
-                    value: submitted,
-                    activeColor: brand,
-                    onChanged: (v) => onToggleAll(v ?? !submitted),
-                  ),
-                ),
-                Icon(isTeacher ? Icons.person_rounded : Icons.folder_rounded,
-                    size: 18, color: brand),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(title,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 15)),
-                ),
-                Text('${batches.length} · $papers papers',
-                    style: TextStyle(
-                        color: PortalColors.subtleText, fontSize: 12)),
-              ],
+      child: Theme(
+        // Hide ExpansionTile's own top/bottom dividers.
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: false,
+          tilePadding: const EdgeInsets.only(left: 4, right: 12),
+          childrenPadding: EdgeInsets.zero,
+          leading: Tooltip(
+            message: submitted
+                ? 'Mark whole ${isTeacher ? 'teacher' : 'program'} pending'
+                : 'Mark whole ${isTeacher ? 'teacher' : 'program'} submitted',
+            child: Checkbox(
+              value: submitted,
+              activeColor: brand,
+              onChanged: (v) => onToggleAll(v ?? !submitted),
             ),
           ),
-          const Divider(height: 1),
-          for (final b in batches)
-            CheckboxListTile(
-              value: b.isReturned,
-              onChanged: (_) => onToggle(b),
-              dense: true,
-              activeColor: brand,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                b.subject.trim().isEmpty ? '(subject not set)' : b.subject,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+          title: Row(
+            children: [
+              Icon(isTeacher ? Icons.person_rounded : Icons.folder_rounded,
+                  size: 18, color: brand),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 15)),
               ),
-              subtitle: Text(
-                [
-                  isTeacher ? b.program : b.teacherLabel,
-                  '${b.count} papers',
-                  if (b.hall.trim().isNotEmpty) b.hall,
-                ].where((e) => e.trim().isNotEmpty).join(' · '),
-                style: TextStyle(color: PortalColors.subtleText, fontSize: 12),
-              ),
+            ],
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '${batches.length} subject(s) · $papers papers\n'
+              '${summary.join(' · ')}',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: PortalColors.subtleText, fontSize: 12),
             ),
-        ],
+          ),
+          children: [
+            const Divider(height: 1),
+            for (final b in batches)
+              CheckboxListTile(
+                value: b.isReturned,
+                onChanged: (_) => onToggle(b),
+                dense: true,
+                activeColor: brand,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(
+                  b.subject.trim().isEmpty ? '(subject not set)' : b.subject,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  [
+                    isTeacher ? b.program : b.teacherLabel,
+                    '${b.count} papers',
+                    if (b.hall.trim().isNotEmpty) b.hall,
+                  ].where((e) => e.trim().isNotEmpty).join(' · '),
+                  style:
+                      TextStyle(color: PortalColors.subtleText, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

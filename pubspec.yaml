@@ -62,3 +62,4 @@ flutter:
     - assets/fonts/timesi.ttf
     - assets/fonts/timesbi.ttf
     - assets/qr_seed.json
+    - assets/datesheet_193.json

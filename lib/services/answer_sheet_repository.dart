@@ -111,6 +111,52 @@ class AnswerSheetRepository {
     return _applyBatches([batch], isReturn);
   }
 
+  /// Seed-only load for the datesheet bundled inside the app: registers every
+  /// bundle that does not exist yet as issued/pending, and NEVER touches rows
+  /// that already exist — so bundles you have marked returned keep their
+  /// status even if the button is tapped again. Idempotent.
+  Future<PaperScanResult> seedBatches(String rawPayload) async {
+    final parsed = parsePaperBatches(rawPayload);
+    if (parsed.isEmpty) {
+      throw const FormatException('Built-in datesheet payload is empty.');
+    }
+    final db = _requireDb();
+    final now = DateTime.now().toIso8601String();
+    var created = 0;
+    await db.transaction((txn) async {
+      for (final batch in parsed) {
+        final rowId = await txn.insert(
+          'paper_batches',
+          {
+            'id': batch.id,
+            'program': batch.program,
+            'subject': batch.subject,
+            'faculty': batch.faculty,
+            'hall': batch.hall,
+            'exam_date': batch.examDate,
+            'shift': batch.shift,
+            'count': batch.count,
+            'status': 'issued',
+            'issued_at': now,
+            'returned_at': null,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        if (rowId != 0) created += 1;
+      }
+    });
+    CloudSyncService.instance.pushModulesSoon('answerSheets');
+    return PaperScanResult(
+      affected: parsed,
+      created: created,
+      message: created == 0
+          ? 'All ${parsed.length} bundles were already loaded — nothing '
+                'changed.'
+          : 'Loaded $created new bundle(s); ${parsed.length - created} were '
+                'already present.',
+    );
+  }
+
   /// Inserts/updates a list of bundles as issued or returned, preserving the
   /// original issue time on return. Shared by scan and manual entry.
   Future<PaperScanResult> _applyBatches(
