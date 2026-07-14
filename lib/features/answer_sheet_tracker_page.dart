@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -82,6 +85,45 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
       final result = await _repository.recordScan(
         rawPayload: payload,
         isReturn: _isReturn,
+      );
+      await _reload();
+      if (!mounted) return;
+      setState(() {
+        _ok = true;
+        _message = result.message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _ok = false;
+        _message = error is FormatException ? error.message : error.toString();
+      });
+    }
+  }
+
+  /// Imports a CSEXAM "answer_sheet_list" file (whole datesheet) — every
+  /// program·subject·teacher bundle registered at once as issued/pending,
+  /// including papers that were never scanned. Reuses the QR parser.
+  Future<void> _importDatesheetFile() async {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['txt', 'json'],
+      withData: true,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final file = picked.files.first;
+    String content;
+    if (file.bytes != null) {
+      content = utf8.decode(file.bytes!, allowMalformed: true);
+    } else if (file.path != null) {
+      content = await File(file.path!).readAsString();
+    } else {
+      return;
+    }
+    try {
+      final result = await _repository.recordScan(
+        rawPayload: content,
+        isReturn: false, // a datesheet import registers every bundle as issued
       );
       await _reload();
       if (!mounted) return;
@@ -232,6 +274,12 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
                         ? 'Manual entry — return a bundle'
                         : 'Manual entry — issue a bundle',
                   ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _importDatesheetFile,
+                  icon: const Icon(Icons.file_open_rounded, size: 18),
+                  label: const Text('Import datesheet file (all bundles)'),
                 ),
                 const SizedBox(height: 16),
                 Row(
