@@ -5,193 +5,177 @@ import 'package:printing/printing.dart';
 
 import '../services/answer_sheet_repository.dart';
 
-/// Builds & shares the answer-sheet marking report straight from the phone:
-/// which bundles are still REMAINING (out for marking) and which have been
-/// SUBMITTED (returned) — programwise, with the teacher accountable for each.
-/// Mirrors the on-screen Remaining/Submitted split so the paperwork matches.
+/// Builds & shares the answer-sheet marking report straight from the phone.
+/// One document per FILTER (Remaining OR Submitted), grouped by whatever the
+/// screen has selected (By teacher OR By program), so the paperwork exactly
+/// matches the on-screen list the user is looking at.
 class AnswerSheetReportPdf {
-  /// One combined document with a programwise summary plus a Remaining section
-  /// and a Submitted section. [datesheet] is a free-text label for the header.
-  static Future<void> share({
-    required List<PaperBatch> remaining,
-    required List<PaperBatch> submitted,
+  /// A single-filter report. [submitted] false = Remaining (out for marking),
+  /// true = Submitted (returned). [byTeacher] false = group by program,
+  /// true = group by teacher — mirrors the on-screen By teacher/By program
+  /// toggle. [datesheet] is a free-text label for the header.
+  static Future<void> shareList({
+    required List<PaperBatch> batches,
+    required bool submitted,
+    required bool byTeacher,
     String datesheet = '',
   }) async {
     final doc = pw.Document();
+    final filterWord = submitted ? 'SUBMITTED' : 'REMAINING';
+    final filterSub = submitted ? 'returned' : 'out for marking';
+    final groupWord = byTeacher ? 'BY TEACHER' : 'BY PROGRAM';
+    final totalPapers = batches.fold<int>(0, (s, b) => s + b.count);
 
-    int papers(List<PaperBatch> l) => l.fold<int>(0, (s, b) => s + b.count);
-    final remPapers = papers(remaining);
-    final subPapers = papers(submitted);
+    // Group by the chosen dimension; the "other" dimension becomes a per-row
+    // column so nothing is lost.
+    String keyOf(PaperBatch b) => byTeacher
+        ? b.teacherLabel
+        : (b.program.trim().isEmpty ? 'Other' : b.program.trim());
+    String otherOf(PaperBatch b) =>
+        byTeacher ? (b.program.trim().isEmpty ? 'Other' : b.program.trim())
+            : b.teacherLabel;
 
-    // Programwise summary over BOTH lists.
-    final prog = <String, List<int>>{}; // program -> [subBundles, remBundles,
-    //                                        subPapers, remPapers]
-    final progTeachers = <String, Set<String>>{};
-    void tally(PaperBatch b, bool isSub) {
-      final p = b.program.trim().isEmpty ? 'Other' : b.program.trim();
-      final e = prog.putIfAbsent(p, () => [0, 0, 0, 0]);
-      (progTeachers[p] ??= <String>{}).add(b.teacherLabel);
-      if (isSub) {
-        e[0] += 1;
-        e[2] += b.count;
-      } else {
-        e[1] += 1;
-        e[3] += b.count;
-      }
+    final groups = <String, List<PaperBatch>>{};
+    for (final b in batches) {
+      (groups[keyOf(b)] ??= <PaperBatch>[]).add(b);
     }
-
-    for (final b in submitted) {
-      tally(b, true);
-    }
-    for (final b in remaining) {
-      tally(b, false);
-    }
-    final progNames = prog.keys.toList()..sort();
+    final keys = groups.keys.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
     final content = <pw.Widget>[
-      _header(datesheet.trim().isEmpty
-          ? 'ANSWER-SHEET MARKING REPORT'
-          : 'ANSWER-SHEET MARKING REPORT — ${datesheet.trim()}'),
+      _header(
+        '$filterWord ANSWER SHEETS — $groupWord'
+        '${datesheet.trim().isEmpty ? '' : '  (${datesheet.trim()})'}',
+      ),
       pw.SizedBox(height: 8),
       _meta(
         left:
             'Generated: ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',
-        right: 'Remaining: ${remaining.length}   Submitted: ${submitted.length}',
+        right: '$filterWord: ${batches.length} bundle(s) · $totalPapers papers',
       ),
       pw.SizedBox(height: 10),
-      pw.Text(
-        'Programwise Summary',
-        style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
-      ),
-      pw.SizedBox(height: 4),
-      _table(
-        headers: const [
-          'Program',
-          'Teachers',
-          'Submitted',
-          'Remaining',
-          'Papers (sub/rem)',
-        ],
-        rows: [
-          for (final p in progNames)
-            [
-              p,
-              '${progTeachers[p]!.length}',
-              '${prog[p]![0]}',
-              '${prog[p]![1]}',
-              '${prog[p]![2]} / ${prog[p]![3]}',
-            ],
-          [
-            'TOTAL',
-            '',
-            '${submitted.length}',
-            '${remaining.length}',
-            '$subPapers / $remPapers',
-          ],
-        ],
-        widths: const {
-          0: pw.FlexColumnWidth(2.6),
-          1: pw.FlexColumnWidth(1.0),
-          2: pw.FlexColumnWidth(1.2),
-          3: pw.FlexColumnWidth(1.2),
-          4: pw.FlexColumnWidth(1.8),
-        },
-      ),
-      pw.SizedBox(height: 14),
     ];
 
-    content.addAll(_section(
-      'REMAINING (OUT FOR MARKING)',
-      remaining,
-      'No pending answer sheets — everything is submitted.',
-    ));
-    content.add(pw.SizedBox(height: 12));
-    content.addAll(_section(
-      'SUBMITTED (RETURNED)',
-      submitted,
-      'No answer sheets submitted yet.',
-    ));
+    if (batches.isEmpty) {
+      content.add(
+        pw.Text(
+          submitted
+              ? 'No answer sheets submitted yet.'
+              : 'No pending answer sheets — everything is submitted.',
+          style: const pw.TextStyle(fontSize: 11),
+        ),
+      );
+    } else {
+      // Summary table: one row per group.
+      content.add(
+        pw.Text(
+          '${byTeacher ? 'Teacher' : 'Program'}wise Summary ($filterSub)',
+          style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+        ),
+      );
+      content.add(pw.SizedBox(height: 4));
+      content.add(
+        _table(
+          headers: [
+            byTeacher ? 'Teacher' : 'Program',
+            byTeacher ? 'Programs' : 'Teachers',
+            'Bundles',
+            'Papers',
+          ],
+          rows: [
+            for (final k in keys)
+              [
+                k,
+                '${groups[k]!.map(otherOf).toSet().length}',
+                '${groups[k]!.length}',
+                '${groups[k]!.fold<int>(0, (s, b) => s + b.count)}',
+              ],
+            [
+              'TOTAL',
+              '',
+              '${batches.length}',
+              '$totalPapers',
+            ],
+          ],
+          widths: const {
+            0: pw.FlexColumnWidth(3.0),
+            1: pw.FlexColumnWidth(1.2),
+            2: pw.FlexColumnWidth(1.0),
+            3: pw.FlexColumnWidth(1.0),
+          },
+        ),
+      );
+      content.add(pw.SizedBox(height: 14));
+
+      // One detail section per group.
+      for (final k in keys) {
+        content.addAll(_groupSection(k, groups[k]!, byTeacher, otherOf));
+      }
+    }
 
     doc.addPage(
       pw.MultiPage(
         margin: const pw.EdgeInsets.all(26),
-        footer: (ctx) => _footer(ctx, 'Answer-Sheet Marking Report'),
+        footer: (ctx) => _footer(ctx, '$filterWord answer sheets'),
         build: (ctx) => content,
       ),
     );
 
+    final tag = submitted ? 'Submitted' : 'Remaining';
+    final by = byTeacher ? 'ByTeacher' : 'ByProgram';
     await Printing.sharePdf(
       bytes: await doc.save(),
-      filename: 'AnswerSheets_Report_${_fileStamp()}.pdf',
+      filename: 'AnswerSheets_${tag}_${by}_${_fileStamp()}.pdf',
     );
   }
 
-  /// A titled section: bundles grouped by program, each a small table of the
-  /// accountable teacher, subject, paper count and hall.
-  static List<pw.Widget> _section(
+  /// A titled section for one teacher/program: a table listing the "other"
+  /// dimension, the subject, paper count and hall for each bundle.
+  static List<pw.Widget> _groupSection(
     String title,
     List<PaperBatch> batches,
-    String emptyNote,
+    bool byTeacher,
+    String Function(PaperBatch) otherOf,
   ) {
-    final out = <pw.Widget>[
+    final list = [...batches]
+      ..sort((a, b) {
+        final o = otherOf(a).toLowerCase().compareTo(otherOf(b).toLowerCase());
+        if (o != 0) return o;
+        return a.subject.toLowerCase().compareTo(b.subject.toLowerCase());
+      });
+    final papers = list.fold<int>(0, (s, b) => s + b.count);
+    final otherHeader = byTeacher ? 'Program' : 'Teacher';
+    return [
       pw.Container(
         width: double.infinity,
         color: PdfColors.grey200,
         padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: pw.Text(
-          '$title  (${batches.length} bundle(s))',
-          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+          '$title   (${list.length} bundle(s) · $papers papers)',
+          style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold),
         ),
       ),
       pw.SizedBox(height: 4),
+      _table(
+        headers: [otherHeader, 'Subject', 'Papers', 'Hall'],
+        rows: [
+          for (final b in list)
+            [
+              otherOf(b),
+              b.subject.trim().isEmpty ? '-' : b.subject.trim(),
+              '${b.count}',
+              b.hall.trim(),
+            ],
+        ],
+        widths: const {
+          0: pw.FlexColumnWidth(2.4),
+          1: pw.FlexColumnWidth(3.2),
+          2: pw.FlexColumnWidth(0.9),
+          3: pw.FlexColumnWidth(1.4),
+        },
+      ),
+      pw.SizedBox(height: 10),
     ];
-    if (batches.isEmpty) {
-      out.add(pw.Text(emptyNote, style: const pw.TextStyle(fontSize: 10)));
-      return out;
-    }
-    final byProgram = <String, List<PaperBatch>>{};
-    for (final b in batches) {
-      final p = b.program.trim().isEmpty ? 'Other' : b.program.trim();
-      (byProgram[p] ??= <PaperBatch>[]).add(b);
-    }
-    final progNames = byProgram.keys.toList()..sort();
-    for (final p in progNames) {
-      final list = byProgram[p]!
-        ..sort((a, b) => a.teacherLabel
-            .toLowerCase()
-            .compareTo(b.teacherLabel.toLowerCase()));
-      out.add(
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 3, top: 4),
-          child: pw.Text(
-            '$p  (${list.length})',
-            style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold),
-          ),
-        ),
-      );
-      out.add(
-        _table(
-          headers: const ['Teacher', 'Subject', 'Papers', 'Hall'],
-          rows: [
-            for (final b in list)
-              [
-                b.teacherLabel,
-                b.subject.trim().isEmpty ? '-' : b.subject.trim(),
-                '${b.count}',
-                b.hall.trim(),
-              ],
-          ],
-          widths: const {
-            0: pw.FlexColumnWidth(2.4),
-            1: pw.FlexColumnWidth(3.2),
-            2: pw.FlexColumnWidth(0.9),
-            3: pw.FlexColumnWidth(1.4),
-          },
-        ),
-      );
-      out.add(pw.SizedBox(height: 8));
-    }
-    return out;
   }
 
   // ---- shared bits --------------------------------------------------------

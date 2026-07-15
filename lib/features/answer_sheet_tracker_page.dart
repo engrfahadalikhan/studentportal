@@ -258,8 +258,12 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
         title: const Text('Answer Sheets — Marking Tracker'),
         actions: [
           IconButton(
-            tooltip: 'PDF — remaining & submitted',
-            onPressed: _batches.isEmpty ? null : _sharePdf,
+            // Exports whatever is on screen right now: the selected filter
+            // (Remaining/Submitted) grouped by the selected dimension.
+            tooltip: 'PDF of the current list',
+            onPressed: _batches.isEmpty
+                ? null
+                : () => _sharePdf(_filter == _Filter.submitted),
             icon: const Icon(Icons.picture_as_pdf_outlined),
           ),
           IconButton(
@@ -355,10 +359,30 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
                   onFilter: (f) => setState(() => _filter = f),
                 ),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _batches.isEmpty ? null : _sharePdf,
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('PDF — remaining & submitted list'),
+                // Two separate PDFs — each follows the By teacher / By program
+                // toggle above. Remaining PDF = out-for-marking; Submitted PDF
+                // = returned.
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: out.isEmpty ? null : () => _sharePdf(false),
+                        icon: const Icon(Icons.picture_as_pdf_outlined,
+                            size: 18),
+                        label: const Text('Remaining PDF'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            returned.isEmpty ? null : () => _sharePdf(true),
+                        icon: const Icon(Icons.picture_as_pdf_outlined,
+                            size: 18),
+                        label: const Text('Submitted PDF'),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 ..._buildGroupedList(
@@ -478,18 +502,28 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
     await _reload();
   }
 
-  /// Shares one PDF with a Remaining section and a Submitted section
-  /// (programwise, teacher-accountable) — the paperwork twin of the on-screen
-  /// Remaining/Submitted lists.
-  Future<void> _sharePdf() async {
-    final remaining =
-        _batches.where((b) => !b.isReturned).toList(growable: false);
-    final submitted =
-        _batches.where((b) => b.isReturned).toList(growable: false);
+  /// Shares a PDF for ONE filter — [submitted] false = Remaining, true =
+  /// Submitted — grouped exactly as the screen is currently set (By teacher /
+  /// By program). So "Remaining + By teacher" ⇒ a remaining-by-teacher PDF,
+  /// "Submitted + By program" ⇒ a submitted-by-program PDF, and so on.
+  Future<void> _sharePdf(bool submitted) async {
+    final list = _batches
+        .where((b) => b.isReturned == submitted)
+        .toList(growable: false);
+    if (list.isEmpty) {
+      setState(() {
+        _ok = false;
+        _message = submitted
+            ? 'Nothing submitted yet — no PDF to make.'
+            : 'Nothing remaining — no PDF to make.';
+      });
+      return;
+    }
     try {
-      await AnswerSheetReportPdf.share(
-        remaining: remaining,
+      await AnswerSheetReportPdf.shareList(
+        batches: list,
         submitted: submitted,
+        byTeacher: _groupBy == _GroupBy.teacher,
       );
     } catch (error) {
       if (!mounted) return;
