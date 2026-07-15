@@ -1,4 +1,4 @@
-﻿name: teacher_student_assessment_app
+name: teacher_student_assessment_app
 description: "Merged Flutter teacher-student assessment and student portal app."
 
 publish_to: 'none'  # Remove this line if you wish to publish to pub.dev
@@ -32,6 +32,7 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   cloud_firestore: ^5.6.12
+  cunning_document_scanner: ^2.6.0
 
 dev_dependencies:
   flutter_test:

@@ -7,6 +7,7 @@ import '../connect/connect_models.dart';
 import '../features/admin_feature_controls_page.dart';
 import '../features/admin_data_sync_page.dart';
 import '../features/admin_password_manager_page.dart';
+import '../canscanner/canscanner_page.dart';
 import '../features/answer_sheet_tracker_page.dart';
 import '../fyp/fyp_groups_tabs.dart';
 import '../features/assessment_access_page.dart';
@@ -1646,6 +1647,16 @@ class _QuickActionsRow extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => const AnswerSheetTrackerPage(),
+                  ),
+                ),
+              ),
+              _QuickActionData(
+                title: 'CanScanner',
+                icon: Icons.document_scanner_outlined,
+                color: AppColors.indigo600,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const CanScannerPage(),
                   ),
                 ),
               ),
