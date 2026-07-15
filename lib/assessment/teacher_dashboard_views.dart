@@ -30,6 +30,7 @@ class TeacherDashboardHomeView extends StatelessWidget {
     required this.onOpenFyp,
     required this.onChangePassword,
     required this.onMarksLists,
+    required this.onCanScanner,
     this.onAnswerSheets,
     this.onSlotCollection,
     this.onDataShare,
@@ -46,6 +47,10 @@ class TeacherDashboardHomeView extends StatelessWidget {
 
   /// Opens the class- & quiz-wise marks lists built from scanned submissions.
   final VoidCallback onMarksLists;
+
+  /// Opens CanScanner — the built-in document scanner (scan a document to a
+  /// PDF). Open to every teacher, no admin permission needed.
+  final VoidCallback onCanScanner;
 
   /// Set (non-null) only when the admin allowed this teacher to use the
   /// answer-sheet / marking tracker — then a panel for it is shown.
@@ -171,6 +176,12 @@ class TeacherDashboardHomeView extends StatelessWidget {
                   sub: 'Offline send / receive',
                   onTap: onDataShare!,
                 ),
+              WheelItem(
+                icon: Icons.document_scanner_outlined,
+                label: 'CanScanner',
+                sub: 'Scan a document to PDF',
+                onTap: onCanScanner,
+              ),
               WheelItem(
                 icon: Icons.password_outlined,
                 label: 'Change Password',
