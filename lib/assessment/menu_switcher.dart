@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/theme_controller.dart';
+import 'glass_menu.dart';
 import 'icon_cloud.dart';
 import 'menu_wheel.dart';
 
@@ -9,7 +10,8 @@ import 'menu_wheel.dart';
 /// - [wheel]: the spinning gold/black wheel.
 /// - [cloud]: the 3D icon cloud inside a solid globe.
 /// - [cloudClear]: the 3D icon cloud on a transparent background (no globe).
-enum MenuStyle { wheel, cloud, cloudClear }
+/// - [glass]: frosted glassmorphism cards over an ink→green backdrop.
+enum MenuStyle { wheel, cloud, cloudClear, glass }
 
 /// Remembers whether the user prefers the spinning [MenuWheel] or the 3D
 /// [IconCloud3D] home menu (persisted on-device, shared by every dashboard).
@@ -49,6 +51,8 @@ class MenuStyleController extends ChangeNotifier {
         return MenuStyle.cloud;
       case 'clear':
         return MenuStyle.cloudClear;
+      case 'glass':
+        return MenuStyle.glass;
       default:
         return MenuStyle.wheel;
     }
@@ -60,6 +64,8 @@ class MenuStyleController extends ChangeNotifier {
         return 'cloud';
       case MenuStyle.cloudClear:
         return 'clear';
+      case MenuStyle.glass:
+        return 'glass';
       case MenuStyle.wheel:
         return 'wheel';
     }
@@ -104,6 +110,9 @@ class _MenuSwitcherState extends State<MenuSwitcher> {
             break;
           case MenuStyle.cloudClear:
             menu = IconCloud3D(items: widget.items, transparent: true);
+            break;
+          case MenuStyle.glass:
+            menu = GlassMenu(items: widget.items);
             break;
         }
         return Column(
@@ -165,6 +174,12 @@ class _StyleToggle extends StatelessWidget {
             label: 'Clear',
             selected: style == MenuStyle.cloudClear,
             onTap: () => onSelect(MenuStyle.cloudClear),
+          ),
+          _seg(
+            icon: Icons.grid_view_rounded,
+            label: 'Glass',
+            selected: style == MenuStyle.glass,
+            onTap: () => onSelect(MenuStyle.glass),
           ),
         ],
       ),
