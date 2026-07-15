@@ -11,6 +11,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../services/answer_sheet_repository.dart';
 import '../services/cloud_sync_service.dart';
 import '../ui/student_portal_shell.dart';
+import 'answer_sheet_report_pdf.dart';
 
 /// Admin module: track answer-sheet custody. Scan a csexam "program stats" /
 /// hall QR in **Issue** mode when handing papers to teachers, and in **Return**
@@ -257,6 +258,11 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
         title: const Text('Answer Sheets — Marking Tracker'),
         actions: [
           IconButton(
+            tooltip: 'PDF — remaining & submitted',
+            onPressed: _batches.isEmpty ? null : _sharePdf,
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+          ),
+          IconButton(
             tooltip: 'Clear all',
             onPressed: _batches.isEmpty ? null : _confirmClear,
             icon: const Icon(Icons.delete_sweep_outlined),
@@ -347,6 +353,12 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
                   submittedCount: returned.length,
                   onGroupBy: (g) => setState(() => _groupBy = g),
                   onFilter: (f) => setState(() => _filter = f),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: _batches.isEmpty ? null : _sharePdf,
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  label: const Text('PDF — remaining & submitted list'),
                 ),
                 const SizedBox(height: 12),
                 ..._buildGroupedList(
@@ -464,6 +476,28 @@ class _AnswerSheetTrackerPageState extends State<AnswerSheetTrackerPage> {
   Future<void> _toggle(PaperBatch batch) async {
     await _repository.toggleStatus(batch.id);
     await _reload();
+  }
+
+  /// Shares one PDF with a Remaining section and a Submitted section
+  /// (programwise, teacher-accountable) — the paperwork twin of the on-screen
+  /// Remaining/Submitted lists.
+  Future<void> _sharePdf() async {
+    final remaining =
+        _batches.where((b) => !b.isReturned).toList(growable: false);
+    final submitted =
+        _batches.where((b) => b.isReturned).toList(growable: false);
+    try {
+      await AnswerSheetReportPdf.share(
+        remaining: remaining,
+        submitted: submitted,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _ok = false;
+        _message = 'PDF failed: $error';
+      });
+    }
   }
 }
 

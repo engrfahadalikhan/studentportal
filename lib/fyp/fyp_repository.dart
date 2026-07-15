@@ -296,6 +296,7 @@ class FypRepository extends ChangeNotifier {
     'meetinglogs',
     'consents',
     'srs',
+    'examinermarks',
   ];
 
   /// Fired after any artifact create/update so the cloud sync pushes it.
@@ -328,6 +329,8 @@ class FypRepository extends ChangeNotifier {
         return pack(_consents, (e) => e.id, consentToMap);
       case 'srs':
         return pack(_srsDocuments, (e) => e.id, srsToMap);
+      case 'examinermarks':
+        return pack(_examinerMarks, (e) => e.id, (e) => e.toMap());
     }
     return const [];
   }
@@ -373,6 +376,13 @@ class FypRepository extends ChangeNotifier {
         merge(_consents, consentFromMap, consentToMap, (e) => e.id);
       case 'srs':
         merge(_srsDocuments, srsFromMap, srsToMap, (e) => e.id);
+      case 'examinermarks':
+        merge(
+          _examinerMarks,
+          FypExaminerMark.fromMap,
+          (e) => e.toMap(),
+          (e) => e.id,
+        );
     }
     if (_purgeDuplicateMemberGroups()) changed = true;
     if (changed) notifyListeners();
