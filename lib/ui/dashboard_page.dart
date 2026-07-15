@@ -1651,7 +1651,7 @@ class _QuickActionsRow extends StatelessWidget {
                 ),
               ),
               _QuickActionData(
-                title: 'CanScanner',
+                title: 'CamScanner',
                 icon: Icons.document_scanner_outlined,
                 color: AppColors.indigo600,
                 onTap: () => Navigator.of(context).push(

@@ -178,7 +178,7 @@ class TeacherDashboardHomeView extends StatelessWidget {
                 ),
               WheelItem(
                 icon: Icons.document_scanner_outlined,
-                label: 'CanScanner',
+                label: 'CamScanner',
                 sub: 'Scan a document to PDF',
                 onTap: onCanScanner,
               ),

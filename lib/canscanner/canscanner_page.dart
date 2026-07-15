@@ -182,7 +182,7 @@ class _CanScannerPageState extends State<CanScannerPage> {
     return Scaffold(
       backgroundColor: PortalColors.pageBackground,
       appBar: AppBar(
-        title: const Text('CanScanner'),
+        title: const Text('CamScanner'),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _busy ? null : _newScan,
