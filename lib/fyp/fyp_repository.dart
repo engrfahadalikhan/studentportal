@@ -826,19 +826,77 @@ class FypRepository extends ChangeNotifier {
     return evaluation;
   }
 
+  /// Quick-entry upsert for the single Total (final) mark. One Total per
+  /// (group · examiner): re-saving updates the same evaluation in place so an
+  /// examiner can correct a slip without stacking duplicate Totals (which
+  /// would silently average).
+  FypEvaluation saveTotalMarks({
+    required FypGroup group,
+    required String examinerName,
+    required int marks,
+  }) {
+    final key = examinerName.trim().toLowerCase();
+    final rubric = [
+      FypRubricRow(label: 'Total marks', maxMarks: 100, score: marks),
+    ];
+    final idx = _evaluations.indexWhere(
+      (e) =>
+          e.kind == FypEvaluationKind.total &&
+          e.groupId == group.id &&
+          e.examinerName.trim().toLowerCase() == key,
+    );
+    if (idx >= 0) {
+      final old = _evaluations[idx];
+      final updated = FypEvaluation(
+        id: old.id,
+        kind: FypEvaluationKind.total,
+        groupId: old.groupId,
+        term: group.term.isEmpty ? old.term : group.term,
+        projectTitle: group.title.isEmpty ? old.projectTitle : group.title,
+        supervisorName: group.supervisorName,
+        examinerName: old.examinerName,
+        members: List.unmodifiable(group.members),
+        rubric: List.unmodifiable(rubric),
+        remarks: old.remarks,
+        presentationDecision: old.presentationDecision,
+        submittedAt: DateTime.now(),
+      );
+      _evaluations[idx] = updated;
+      notifyListeners();
+      onEvaluationsChanged?.call();
+      return updated;
+    }
+    return createEvaluation(
+      kind: FypEvaluationKind.total,
+      groupId: group.id,
+      term: group.term,
+      projectTitle: group.title,
+      supervisorName: group.supervisorName,
+      examinerName: examinerName,
+      members: group.members,
+      rubric: rubric,
+    );
+  }
+
   /// Fired after a new evaluation so the cloud sync pushes it (marks must
   /// reach the coordinator/admin phones and the students' read-only tab).
   void Function()? onEvaluationsChanged;
 
-  /// Cloud pull: evaluations are insert-only (stable id, never edited), so the
-  /// merge is simply add-if-missing.
+  /// Cloud pull: rubric evaluations are insert-only, but Totals can be
+  /// corrected in place via [saveTotalMarks], so same-id docs merge
+  /// keep-newest (by submittedAt) instead of the old add-if-missing skip.
   void applyCloudEvaluations(List<FypEvaluation> incoming) {
     var changed = false;
     for (final e in incoming) {
       if (e.id.isEmpty) continue;
-      if (_evaluations.any((x) => x.id == e.id)) continue;
-      _evaluations.insert(0, e);
-      changed = true;
+      final idx = _evaluations.indexWhere((x) => x.id == e.id);
+      if (idx < 0) {
+        _evaluations.insert(0, e);
+        changed = true;
+      } else if (e.submittedAt.isAfter(_evaluations[idx].submittedAt)) {
+        _evaluations[idx] = e;
+        changed = true;
+      }
     }
     if (changed) notifyListeners();
   }

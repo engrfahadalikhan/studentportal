@@ -543,17 +543,10 @@ class _ExaminationGroupCard extends StatelessWidget {
                 style: const TextStyle(fontSize: 12),
               ),
           ],
+          _InlineTotalMarksEntry(group: group, teacher: teacher, repo: repo),
         ],
       ),
       actions: [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF047857),
-          ),
-          onPressed: () => _openForm(context, FypEvaluationKind.total),
-          icon: const Icon(Icons.scoreboard_outlined, size: 18),
-          label: const Text('Total marks /100'),
-        ),
         FilledButton.icon(
           onPressed: () => _openForm(context, FypEvaluationKind.proposal),
           icon: const Icon(Icons.assignment_outlined, size: 18),
@@ -565,6 +558,161 @@ class _ExaminationGroupCard extends StatelessWidget {
           label: const Text('SRS marks'),
         ),
       ],
+    );
+  }
+}
+
+/// Quick inline Total-marks entry (out of 100) right on the panel card, so an
+/// examiner can punch in every group's final mark one after another without
+/// opening the evaluation form. Saving again updates the same mark (upsert).
+class _InlineTotalMarksEntry extends StatefulWidget {
+  const _InlineTotalMarksEntry({
+    required this.group,
+    required this.teacher,
+    required this.repo,
+  });
+
+  final FypGroup group;
+  final AssessmentTeacher teacher;
+  final FypRepository repo;
+
+  @override
+  State<_InlineTotalMarksEntry> createState() => _InlineTotalMarksEntryState();
+}
+
+class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
+  static const _green = Color(0xFF047857);
+  final _controller = TextEditingController();
+  final _focus = FocusNode();
+  String? _error;
+  bool _justSaved = false;
+
+  FypEvaluation? get _existing {
+    final key = widget.teacher.name.trim().toLowerCase();
+    FypEvaluation? latest;
+    for (final e in widget.repo.evaluationsForGroup(widget.group.id)) {
+      if (e.kind != FypEvaluationKind.total) continue;
+      if (e.examinerName.trim().toLowerCase() != key) continue;
+      if (latest == null || e.submittedAt.isAfter(latest.submittedAt)) {
+        latest = e;
+      }
+    }
+    return latest;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = _existing;
+    if (existing != null) _controller.text = '${existing.marksObtained}';
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final marks = int.tryParse(_controller.text.trim());
+    if (marks == null || marks < 0 || marks > 100) {
+      setState(() {
+        _error = '0–100';
+        _justSaved = false;
+      });
+      return;
+    }
+    widget.repo.saveTotalMarks(
+      group: widget.group,
+      examinerName: widget.teacher.name,
+      marks: marks,
+    );
+    _focus.unfocus();
+    setState(() {
+      _error = null;
+      _justSaved = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = _existing;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: _green.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _green.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _justSaved || existing != null
+                ? Icons.check_circle_rounded
+                : Icons.scoreboard_outlined,
+            size: 18,
+            color: _green,
+          ),
+          const SizedBox(width: 6),
+          const Text(
+            'Total /100',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 12.5,
+              color: _green,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              focusNode: _focus,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: '0–100',
+                errorText: _error,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 9,
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              onChanged: (_) {
+                if (_justSaved || _error != null) {
+                  setState(() {
+                    _justSaved = false;
+                    _error = null;
+                  });
+                }
+              },
+              onSubmitted: (_) => _save(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _green,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+            ),
+            onPressed: _save,
+            child: Text(
+              _justSaved ? 'Saved ✓' : (existing == null ? 'Save' : 'Update'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1551,6 +1699,17 @@ class _EvaluationFormPageState extends State<_EvaluationFormPage> {
             ),
           ]
         : _rubric;
+    if (widget.kind == FypEvaluationKind.total) {
+      // One Total per (group · examiner) — upsert instead of stacking a
+      // duplicate that would silently average with the old one.
+      widget.repo.saveTotalMarks(
+        group: group,
+        examinerName: widget.teacher.name,
+        marks: rubric.fold<int>(0, (sum, row) => sum + row.score),
+      );
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
     widget.repo.createEvaluation(
       kind: widget.kind,
       groupId: group.id,
