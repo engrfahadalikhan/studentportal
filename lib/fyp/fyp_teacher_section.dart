@@ -673,7 +673,11 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
   final _focus = FocusNode();
   String? _error;
   bool _justSaved = false;
+  // The saved value the field currently mirrors. Lets us tell a clean field
+  // (safe to refresh from the cloud) from one the user is mid-editing.
+  String _syncedValue = '';
 
+  /// This examiner's own latest Total for the group.
   FypEvaluation? get _existing {
     final key = widget.teacher.name.trim().toLowerCase();
     FypEvaluation? latest;
@@ -687,24 +691,58 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
     return latest;
   }
 
+  /// Totals entered by the OTHER panel examiners — shown so a co-examiner can
+  /// see the group is already marked and doesn't re-enter it.
+  List<FypEvaluation> get _otherTotals {
+    final me = widget.teacher.name.trim().toLowerCase();
+    final seen = <String>{};
+    final out = <FypEvaluation>[];
+    for (final e in widget.repo.evaluationsForGroup(widget.group.id)) {
+      if (e.kind != FypEvaluationKind.total) continue;
+      final who = e.examinerName.trim().toLowerCase();
+      if (who == me || who.isEmpty) continue;
+      if (!seen.add(who)) continue; // one line per examiner
+      out.add(e);
+    }
+    return out;
+  }
+
+  String _savedText() {
+    final e = _existing;
+    return e == null ? '' : '${e.marksObtained}';
+  }
+
+  /// Pull the latest saved mark into the field — but never clobber what the
+  /// user is actively typing or an unsaved edit.
+  void _syncFromSaved() {
+    if (_focus.hasFocus) return;
+    final saved = _savedText();
+    if (saved == _syncedValue) return; // record unchanged
+    if (_controller.text != _syncedValue) return; // unsaved edit in the box
+    _controller.text = saved;
+    _syncedValue = saved;
+  }
+
   @override
   void initState() {
     super.initState();
-    final existing = _existing;
-    if (existing != null) _controller.text = '${existing.marksObtained}';
+    _syncedValue = _savedText();
+    _controller.text = _syncedValue;
   }
 
   @override
   void didUpdateWidget(_InlineTotalMarksEntry oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // If this State ever gets reused for a different group, reload it from the
-    // new group's own saved mark so no stale text carries over.
     if (oldWidget.group.id != widget.group.id) {
-      final existing = _existing;
-      _controller.text = existing == null ? '' : '${existing.marksObtained}';
+      // Reused for a different group — hard reset from that group's own mark.
+      _syncedValue = _savedText();
+      _controller.text = _syncedValue;
       _error = null;
       _justSaved = false;
+      return;
     }
+    // Same group rebuilt (e.g. a cloud pull landed new marks) — soft refresh.
+    _syncFromSaved();
   }
 
   @override
@@ -729,6 +767,7 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
       marks: marks,
     );
     _focus.unfocus();
+    _syncedValue = '$marks';
     setState(() {
       _error = null;
       _justSaved = true;
@@ -738,6 +777,7 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
   @override
   Widget build(BuildContext context) {
     final existing = _existing;
+    final others = _otherTotals;
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
@@ -746,7 +786,10 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: _green.withValues(alpha: 0.35)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
         children: [
           Icon(
             _justSaved || existing != null
@@ -811,6 +854,35 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
               _justSaved ? 'Saved ✓' : (existing == null ? 'Save' : 'Update'),
             ),
           ),
+            ],
+          ),
+          if (others.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            for (final e in others)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.how_to_reg_outlined,
+                      size: 14,
+                      color: _green,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'Already entered — ${e.examinerName}: ${e.marksObtained}/100',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: _green,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
     );
