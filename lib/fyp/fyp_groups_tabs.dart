@@ -2003,6 +2003,29 @@ class _FypAdminGroupsPageState extends State<FypAdminGroupsPage>
     await Printing.sharePdf(bytes: bytes, filename: 'FYP_marks_summary.pdf');
   }
 
+  /// The same marks sheet but for ONE phase only, so the coordinator can pull
+  /// and share FYP-I / FYP-II / FYP-III separately. Force-pulls first.
+  Future<void> _downloadPhaseMarks(BuildContext context, FypPhase phase) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text('Fetching latest ${phase.marksLabel} marks…'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+    try {
+      await _refreshFyp(force: true);
+    } catch (_) {}
+    final bytes = await buildFypMarksSummaryPdf(
+      groups: _repo.groups,
+      evaluations: _repo.evaluations,
+      serialOf: _repo.serialOf,
+      phaseFilter: phase,
+    );
+    final tag = phase.marksLabel.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+    await Printing.sharePdf(bytes: bytes, filename: 'FYP_${tag}_marks.pdf');
+  }
+
   void _openSearch() {
     Navigator.of(
       context,
@@ -2416,7 +2439,12 @@ class _FypAdminGroupsPageState extends State<FypAdminGroupsPage>
                 ),
               ),
               IconButton(
-                tooltip: 'Download PDF',
+                tooltip: '${phase.marksLabel} marks (PDF)',
+                onPressed: () => _downloadPhaseMarks(context, phase),
+                icon: const Icon(Icons.grading_rounded, color: _green),
+              ),
+              IconButton(
+                tooltip: '${phase.marksLabel} groups (PDF)',
                 onPressed: () => _downloadPhasePdf(context, phase),
                 icon: const Icon(Icons.picture_as_pdf_outlined, color: _red),
               ),

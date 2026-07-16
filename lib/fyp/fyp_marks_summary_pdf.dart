@@ -16,10 +16,13 @@ Future<Uint8List> buildFypMarksSummaryPdf({
   required List<FypGroup> groups,
   required List<FypEvaluation> evaluations,
   required int Function(FypGroup) serialOf,
+  FypPhase? phaseFilter,
 }) async {
   final assets = await FypPdfAssets.load();
   final document = pw.Document(
-    title: 'FYP marks summary',
+    title: phaseFilter == null
+        ? 'FYP marks summary'
+        : '${phaseFilter.marksLabel} marks summary',
     theme: pw.ThemeData.withFont(
       base: assets.regularFont,
       bold: assets.boldFont,
@@ -36,7 +39,9 @@ Future<Uint8List> buildFypMarksSummaryPdf({
   final content = <pw.Widget>[
     fypHeader(
       assets,
-      formTitle: 'FYP Examiner Marks — Summary',
+      formTitle: phaseFilter == null
+          ? 'FYP Examiner Marks — Summary'
+          : '${phaseFilter.marksLabel} — Examiner Marks',
       subTitle: 'Generated ${_today()}',
     ),
     pw.SizedBox(height: 10),
@@ -46,6 +51,7 @@ Future<Uint8List> buildFypMarksSummaryPdf({
   var grandMarked = 0;
 
   for (final phase in FypPhase.values) {
+    if (phaseFilter != null && phase != phaseFilter) continue;
     final phaseGroups =
         groups
             .where(
