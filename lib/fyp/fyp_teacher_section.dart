@@ -338,20 +338,52 @@ class _MyFypStudentsCard extends StatelessWidget {
 // ============================================================================
 // Tab — Examination (panels the teacher examines + their students + viva queue)
 // ============================================================================
-class _ExaminationTab extends StatelessWidget {
+class _ExaminationTab extends StatefulWidget {
   const _ExaminationTab({required this.teacher, required this.repo});
 
   final AssessmentTeacher teacher;
   final FypRepository repo;
 
   @override
+  State<_ExaminationTab> createState() => _ExaminationTabState();
+}
+
+class _ExaminationTabState extends State<_ExaminationTab> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Match on student name, roll no, or project title (case-insensitive).
+  bool _matches(FypGroup g, String q) {
+    if (g.title.toLowerCase().contains(q)) return true;
+    for (final m in g.members) {
+      if (m.name.toLowerCase().contains(q)) return true;
+      if (m.rollNo.toLowerCase().contains(q)) return true;
+    }
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final teacher = widget.teacher;
+    final repo = widget.repo;
     final groups = repo.groupsWhereExaminer(teacher.name);
     final liveViva = repo.runningVivaInvolvingExaminer(teacher.name);
     final students = <String>{
       for (final g in groups)
         for (final m in g.members) m.rollNo.trim().toLowerCase(),
     }..removeWhere((e) => e.isEmpty);
+    final query = _search.text.trim().toLowerCase();
+    final visible = query.isEmpty
+        ? groups
+        : [
+            for (final g in groups)
+              if (_matches(g, query)) g,
+          ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -408,14 +440,60 @@ class _ExaminationTab extends StatelessWidget {
         _ListHeading(
           'My examiner panels (${groups.length} groups · ${students.length} students)',
         ),
+        if (groups.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          TextField(
+            controller: _search,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Search student name, roll no, or project…',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      tooltip: 'Clear search',
+                      onPressed: () => setState(_search.clear),
+                    ),
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (query.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${visible.length} of ${groups.length} groups match',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: PortalColors.subtleText,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+        ],
         if (groups.isEmpty)
           const _EmptyHint(
             text:
                 'You are not on any examiner panel yet. The FYP coordinator '
                 'assigns examiners / panels from the Groups workspace.',
           )
+        else if (visible.isEmpty)
+          _EmptyHint(
+            text:
+                'No group matches "${_search.text.trim()}" — check the '
+                'spelling or clear the search.',
+          )
         else
-          for (final group in groups)
+          for (final group in visible)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: _ExaminationGroupCard(
