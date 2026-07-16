@@ -621,7 +621,15 @@ class _ExaminationGroupCard extends StatelessWidget {
                 style: const TextStyle(fontSize: 12),
               ),
           ],
-          _InlineTotalMarksEntry(group: group, teacher: teacher, repo: repo),
+          _InlineTotalMarksEntry(
+            // Key by group id so this field's State always follows its own
+            // group — never bleeds a typed mark onto another card when the
+            // list rebuilds or the search filters it.
+            key: ValueKey('total-${group.id}'),
+            group: group,
+            teacher: teacher,
+            repo: repo,
+          ),
         ],
       ),
       actions: [
@@ -645,6 +653,7 @@ class _ExaminationGroupCard extends StatelessWidget {
 /// opening the evaluation form. Saving again updates the same mark (upsert).
 class _InlineTotalMarksEntry extends StatefulWidget {
   const _InlineTotalMarksEntry({
+    super.key,
     required this.group,
     required this.teacher,
     required this.repo,
@@ -683,6 +692,19 @@ class _InlineTotalMarksEntryState extends State<_InlineTotalMarksEntry> {
     super.initState();
     final existing = _existing;
     if (existing != null) _controller.text = '${existing.marksObtained}';
+  }
+
+  @override
+  void didUpdateWidget(_InlineTotalMarksEntry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // If this State ever gets reused for a different group, reload it from the
+    // new group's own saved mark so no stale text carries over.
+    if (oldWidget.group.id != widget.group.id) {
+      final existing = _existing;
+      _controller.text = existing == null ? '' : '${existing.marksObtained}';
+      _error = null;
+      _justSaved = false;
+    }
   }
 
   @override
