@@ -340,7 +340,7 @@ class FypProposal {
 // Forms #8 + #11: Evaluation (Proposal / SRS) — shared rubric model
 // ============================================================================
 
-enum FypEvaluationKind { proposal, srs }
+enum FypEvaluationKind { proposal, srs, total }
 
 extension FypEvaluationKindX on FypEvaluationKind {
   String get label {
@@ -349,6 +349,8 @@ extension FypEvaluationKindX on FypEvaluationKind {
         return 'Proposal';
       case FypEvaluationKind.srs:
         return 'SRS';
+      case FypEvaluationKind.total:
+        return 'Total';
     }
   }
 }
@@ -420,6 +422,44 @@ class FypEvaluation {
   int get marksObtained => rubric.fold<int>(0, (sum, row) => sum + row.score);
 
   int get marksMax => rubric.fold<int>(0, (sum, row) => sum + row.maxMarks);
+}
+
+/// True once any Total (final) mark has been entered for a group. A Total is
+/// the examiner's single out-of-100 verdict; the moment one exists it becomes
+/// the final result and overrides the rubric-based Proposal/SRS marks.
+bool hasFinalTotal(Iterable<FypEvaluation> evaluations) =>
+    evaluations.any((e) => e.kind == FypEvaluationKind.total);
+
+/// The marks that count toward a group's final result: Total marks when any
+/// have been entered (they override Proposal/SRS), otherwise every evaluation.
+List<FypEvaluation> finalEvaluations(Iterable<FypEvaluation> evaluations) {
+  final all = evaluations.toList(growable: false);
+  final totals = all
+      .where((e) => e.kind == FypEvaluationKind.total)
+      .toList(growable: false);
+  return totals.isNotEmpty ? totals : all;
+}
+
+/// A group's aggregate final result: average marks and percent across the
+/// examiners whose marks count (Totals when present, otherwise all). Totals
+/// are all out of 100, so [marks] reads as "/100" whenever a Total overrides.
+/// Returns null when nothing countable has been recorded yet.
+({double marks, double percent, bool fromTotal})? finalResult(
+  Iterable<FypEvaluation> evaluations,
+) {
+  final overriding = hasFinalTotal(evaluations);
+  final scored = finalEvaluations(
+    evaluations,
+  ).where((e) => e.marksMax > 0).toList(growable: false);
+  if (scored.isEmpty) return null;
+  final percent =
+      scored.fold<double>(0, (sum, e) => sum + e.marksObtained / e.marksMax) /
+      scored.length *
+      100;
+  final avgMarks =
+      scored.map((e) => e.marksObtained).reduce((a, b) => a + b) /
+      scored.length;
+  return (marks: avgMarks, percent: percent, fromTotal: overriding);
 }
 
 /// Default rubric rows for Proposal Evaluation (Form #8).

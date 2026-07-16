@@ -273,8 +273,31 @@ class _MyFypStudentsCard extends StatelessWidget {
             for (final evaluation in evaluations)
               Text(
                 '${evaluation.kind.label}: ${evaluation.marksObtained}/${evaluation.marksMax} by ${evaluation.examinerName}',
-                style: const TextStyle(fontSize: 12),
+                style: TextStyle(
+                  fontSize: 12,
+                  color:
+                      hasFinalTotal(evaluations) &&
+                          evaluation.kind != FypEvaluationKind.total
+                      ? PortalColors.subtleText
+                      : null,
+                  decoration:
+                      hasFinalTotal(evaluations) &&
+                          evaluation.kind != FypEvaluationKind.total
+                      ? TextDecoration.lineThrough
+                      : null,
+                ),
               ),
+            if (finalResult(evaluations) case final r? when r.fromTotal) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Final result: ${r.marks.toStringAsFixed(r.marks.truncateToDouble() == r.marks ? 0 : 1)}/100 (Total marks)',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF047857),
+                ),
+              ),
+            ],
           ],
           if (group.examiners.any((e) => e.trim().isNotEmpty)) ...[
             const SizedBox(height: 6),
@@ -523,6 +546,14 @@ class _ExaminationGroupCard extends StatelessWidget {
         ],
       ),
       actions: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF047857),
+          ),
+          onPressed: () => _openForm(context, FypEvaluationKind.total),
+          icon: const Icon(Icons.scoreboard_outlined, size: 18),
+          label: const Text('Total marks /100'),
+        ),
         FilledButton.icon(
           onPressed: () => _openForm(context, FypEvaluationKind.proposal),
           icon: const Icon(Icons.assignment_outlined, size: 18),
@@ -1309,6 +1340,14 @@ class _ExaminerGroupEvaluationCard extends StatelessWidget {
       ),
       actions: [
         FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF047857),
+          ),
+          onPressed: () => onEvaluate(FypEvaluationKind.total),
+          icon: const Icon(Icons.scoreboard_outlined),
+          label: const Text('Total marks /100'),
+        ),
+        FilledButton.icon(
           onPressed: () => onEvaluate(FypEvaluationKind.proposal),
           icon: const Icon(Icons.assignment_outlined),
           label: const Text('Proposal marks'),
@@ -1432,9 +1471,13 @@ class _EvaluationFormPageState extends State<_EvaluationFormPage> {
     _memberRolls = [TextEditingController(), TextEditingController()];
     _memberNames = [TextEditingController(), TextEditingController()];
     _examinerGroups = widget.repo.groupsWhereExaminer(widget.teacher.name);
-    _rubric = widget.kind == FypEvaluationKind.proposal
-        ? defaultProposalRubric()
-        : defaultSrsRubric();
+    _rubric = switch (widget.kind) {
+      FypEvaluationKind.proposal => defaultProposalRubric(),
+      FypEvaluationKind.srs => defaultSrsRubric(),
+      FypEvaluationKind.total => const [
+        FypRubricRow(label: 'Total marks', maxMarks: 100),
+      ],
+    };
     _applyGroup(widget.initialGroup);
   }
 
@@ -1470,7 +1513,10 @@ class _EvaluationFormPageState extends State<_EvaluationFormPage> {
 
   void _applyGroup(FypGroup group) {
     _selectedGroupId = group.id;
-    _useDirectMarks = group.phase == FypPhase.fyp2;
+    // Total = the one final mark out of 100; always the direct-entry mode.
+    _useDirectMarks =
+        widget.kind == FypEvaluationKind.total ||
+        group.phase == FypPhase.fyp2;
     _directMarks.clear();
     _title.text = group.title;
     _supervisor.text = group.supervisorName;
@@ -1522,7 +1568,9 @@ class _EvaluationFormPageState extends State<_EvaluationFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final formTitle = '${widget.kind.label} Evaluation';
+    final formTitle = widget.kind == FypEvaluationKind.total
+        ? 'Total Marks (final)'
+        : '${widget.kind.label} Evaluation';
     final selectedGroup = _selectedGroup;
     return Scaffold(
       backgroundColor: PortalColors.pageBackground,
@@ -1650,24 +1698,26 @@ class _EvaluationFormPageState extends State<_EvaluationFormPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(
-                        value: true,
-                        icon: Icon(Icons.pin_outlined),
-                        label: Text('Direct /100'),
-                      ),
-                      ButtonSegment(
-                        value: false,
-                        icon: Icon(Icons.fact_check_outlined),
-                        label: Text('Detailed rubric'),
-                      ),
-                    ],
-                    selected: {_useDirectMarks},
-                    onSelectionChanged: (value) =>
-                        setState(() => _useDirectMarks = value.first),
-                  ),
-                  const SizedBox(height: 10),
+                  if (widget.kind != FypEvaluationKind.total) ...[
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.pin_outlined),
+                          label: Text('Direct /100'),
+                        ),
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.fact_check_outlined),
+                          label: Text('Detailed rubric'),
+                        ),
+                      ],
+                      selected: {_useDirectMarks},
+                      onSelectionChanged: (value) =>
+                          setState(() => _useDirectMarks = value.first),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (_useDirectMarks) ...[
                     TextFormField(
                       controller: _directMarks,

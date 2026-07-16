@@ -1087,18 +1087,8 @@ class _CoordinatorMarksPanel extends StatelessWidget {
         ? markedKeys.length
         : assigned.length - pending.length;
     final totalCount = assigned.isEmpty ? markedKeys.length : assigned.length;
-    final scored = evaluations
-        .where((evaluation) => evaluation.marksMax > 0)
-        .toList(growable: false);
-    final averagePercent = scored.isEmpty
-        ? null
-        : scored.fold<double>(
-                0,
-                (sum, evaluation) =>
-                    sum + (evaluation.marksObtained / evaluation.marksMax),
-              ) /
-              scored.length *
-              100;
+    final overridden = hasFinalTotal(evaluations);
+    final result = finalResult(evaluations);
     final entries = [...evaluations]
       ..sort((a, b) {
         final byKind = a.kind.label.compareTo(b.kind.label);
@@ -1120,8 +1110,12 @@ class _CoordinatorMarksPanel extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
               ),
             ),
-            if (averagePercent != null)
-              _MiniStatusPill(label: _averageLabel(averagePercent)),
+            if (result != null)
+              _MiniStatusPill(
+                label: overridden
+                    ? 'FINAL ${result.marks.toStringAsFixed(result.marks.truncateToDouble() == result.marks ? 0 : 1)}/100'
+                    : _averageLabel(result.percent),
+              ),
           ],
         ),
         const SizedBox(height: 6),
@@ -1136,9 +1130,36 @@ class _CoordinatorMarksPanel extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 3),
               child: Text(
                 '${evaluation.kind.label}: ${evaluation.marksObtained}/${evaluation.marksMax} by ${evaluation.examinerName}',
-                style: const TextStyle(fontSize: 12),
+                style: TextStyle(
+                  fontSize: 12,
+                  // Proposal/SRS no longer count once a Total is the final mark.
+                  color:
+                      overridden && evaluation.kind != FypEvaluationKind.total
+                      ? PortalColors.subtleText
+                      : null,
+                  decoration:
+                      overridden && evaluation.kind != FypEvaluationKind.total
+                      ? TextDecoration.lineThrough
+                      : null,
+                  fontWeight:
+                      overridden && evaluation.kind == FypEvaluationKind.total
+                      ? FontWeight.w800
+                      : null,
+                ),
               ),
             ),
+        if (overridden) ...[
+          const SizedBox(height: 2),
+          const Text(
+            'Total marks are the final result — Proposal/SRS are kept on record '
+            'but no longer count.',
+            style: TextStyle(
+              fontSize: 11,
+              color: _green,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
         const SizedBox(height: 4),
         Text(
           _pendingLabel(
@@ -1612,6 +1633,38 @@ class _GroupMarksSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
+            if (finalResult(evaluations) case final r?)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _green.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _green.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.emoji_events_outlined,
+                        size: 18, color: _green),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        r.fromTotal
+                            ? 'Final result: ${r.marks.toStringAsFixed(r.marks.truncateToDouble() == r.marks ? 0 : 1)}/100 '
+                                  '(Total marks — overrides Proposal/SRS)'
+                            : 'Aggregate so far: ${r.percent.toStringAsFixed(1)}% '
+                                  '(no Total marks entered yet)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: _green,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (evaluations.isEmpty)
               const Text(
                 'No marks entered yet.',

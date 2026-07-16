@@ -193,6 +193,7 @@ pw.Widget _phaseTable(
     final evals = byGroup[g.id] ?? const [];
     final proposal = marksLines(evals, FypEvaluationKind.proposal);
     final srs = marksLines(evals, FypEvaluationKind.srs);
+    final fin = finalResult(evals);
     final dec = decision(evals);
     final baseStatus = evals.isEmpty ? 'PENDING' : dec;
 
@@ -211,6 +212,12 @@ pw.Widget _phaseTable(
     ];
     final markedCount = assigned.length - pending.length;
     final statusBuf = StringBuffer(baseStatus);
+    if (fin != null && fin.fromTotal) {
+      final marks = fin.marks.truncateToDouble() == fin.marks
+          ? fin.marks.toStringAsFixed(0)
+          : fin.marks.toStringAsFixed(1);
+      statusBuf.write('\nFINAL: $marks/100');
+    }
     if (assigned.isNotEmpty) {
       statusBuf.write('\n$markedCount of ${assigned.length} examiners');
       if (pending.isNotEmpty) {

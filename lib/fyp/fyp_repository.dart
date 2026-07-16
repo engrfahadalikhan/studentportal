@@ -797,7 +797,11 @@ class FypRepository extends ChangeNotifier {
         FypPresentationDecision.completed,
   }) {
     final id = _newId(
-      kind == FypEvaluationKind.proposal ? 'PEVAL' : 'SEVAL',
+      switch (kind) {
+        FypEvaluationKind.proposal => 'PEVAL',
+        FypEvaluationKind.srs => 'SEVAL',
+        FypEvaluationKind.total => 'TEVAL',
+      },
       _evaluations.length,
     );
     final evaluation = FypEvaluation(
