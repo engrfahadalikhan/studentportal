@@ -38,9 +38,20 @@ class _FypExaminerMarksPageState extends State<FypExaminerMarksPage> {
   void initState() {
     super.initState();
     _groups = widget.repo.groupsWhereExaminer(widget.examinerName);
+    final examinerKey = widget.examinerName.trim().toLowerCase();
     var maxSeen = 100;
     for (final group in _groups) {
       final saved = widget.repo.examinerMarksFor(widget.examinerName, group.id);
+      // The group's Total (final /100) entered on the Examination cards:
+      // every member gets the same marks here, so nothing is typed twice.
+      FypEvaluation? total;
+      for (final e in widget.repo.evaluationsForGroup(group.id)) {
+        if (e.kind != FypEvaluationKind.total) continue;
+        if (e.examinerName.trim().toLowerCase() != examinerKey) continue;
+        if (total == null || e.submittedAt.isAfter(total.submittedAt)) {
+          total = e;
+        }
+      }
       for (final member in group.members) {
         final roll = member.rollNo.trim().toLowerCase();
         FypExaminerMark? existing;
@@ -50,9 +61,16 @@ class _FypExaminerMarksPageState extends State<FypExaminerMarksPage> {
             break;
           }
         }
-        if (existing != null) maxSeen = existing.maxMarks;
+        // Whichever was entered last wins: an inline Total newer than the
+        // per-member mark prefills over it, and vice versa.
+        final useTotal =
+            total != null &&
+            (existing == null || total.submittedAt.isAfter(existing.updatedAt));
+        if (existing != null && !useTotal) maxSeen = existing.maxMarks;
         _obtained[_key(group.id, member.rollNo)] = TextEditingController(
-          text: existing == null ? '' : '${existing.obtained}',
+          text: useTotal
+              ? '${total.marksObtained}'
+              : (existing == null ? '' : '${existing.obtained}'),
         );
       }
     }
@@ -167,7 +185,14 @@ class _FypExaminerMarksPageState extends State<FypExaminerMarksPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 6),
+                const Text(
+                  'Total marks entered on the Examination cards are pre-filled '
+                  'for every member — edit only where needed. Empty boxes stay '
+                  'blank in the PDF.',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 12),
                 for (final group in _groups) _groupCard(group, scheme),
               ],
             ),
