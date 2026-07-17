@@ -5,7 +5,7 @@ import '../services/login_store.dart';
 /// Licensed usage window. The app runs normally between these dates; outside
 /// the window it locks and only the admin password unlocks it (per session).
 final DateTime kLicenseStart = DateTime(2026, 6, 20);
-final DateTime kLicenseEnd = DateTime(2026, 7, 15, 23, 59, 59);
+final DateTime kLicenseEnd = DateTime(2026, 8, 1, 23, 59, 59);
 
 /// The default admin password that unlocks an expired/locked app. If the admin
 /// changed their password (LoginStore override) that new one also works.
