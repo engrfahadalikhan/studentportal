@@ -367,6 +367,27 @@ class _ExaminationTabState extends State<_ExaminationTab> {
     return false;
   }
 
+  /// This examiner has already entered a mark for the group.
+  bool _hasMyMarks(FypGroup g) {
+    final me = widget.teacher.name.trim().toLowerCase();
+    for (final e in widget.repo.evaluationsForGroup(g.id)) {
+      if (e.examinerName.trim().toLowerCase() == me) return true;
+    }
+    return false;
+  }
+
+  /// Groups of one phase, un-marked first (to enter), marked last (done),
+  /// each block keeping its original order.
+  List<FypGroup> _orderedForPhase(List<FypGroup> src, FypPhase phase) {
+    final pending = <FypGroup>[];
+    final done = <FypGroup>[];
+    for (final g in src) {
+      if (g.phase != phase) continue;
+      (_hasMyMarks(g) ? done : pending).add(g);
+    }
+    return [...pending, ...done];
+  }
+
   @override
   Widget build(BuildContext context) {
     final teacher = widget.teacher;
@@ -493,17 +514,93 @@ class _ExaminationTabState extends State<_ExaminationTab> {
                 'spelling or clear the search.',
           )
         else
-          for (final group in visible)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _ExaminationGroupCard(
-                group: group,
-                teacher: teacher,
-                repo: repo,
-                isCurrentViva: liveViva?.currentGroupId == group.id,
+          for (final phase in FypPhase.values)
+            if (visible.any((g) => g.phase == phase)) ...[
+              _PhaseSectionHeader(
+                label: phase.marksLabel,
+                pending: visible
+                    .where((g) => g.phase == phase && !_hasMyMarks(g))
+                    .length,
+                marked: visible
+                    .where((g) => g.phase == phase && _hasMyMarks(g))
+                    .length,
+              ),
+              for (final group in _orderedForPhase(visible, phase))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _ExaminationGroupCard(
+                    group: group,
+                    teacher: teacher,
+                    repo: repo,
+                    isCurrentViva: liveViva?.currentGroupId == group.id,
+                  ),
+                ),
+            ],
+      ],
+    );
+  }
+}
+
+/// Section divider in the Examination tab so FYP-I / FYP-II / FYP-III groups
+/// stay grouped apart, with a pending / marked count.
+class _PhaseSectionHeader extends StatelessWidget {
+  const _PhaseSectionHeader({
+    required this.label,
+    required this.pending,
+    required this.marked,
+  });
+
+  final String label;
+  final int pending;
+  final int marked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 4, bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFB45309).withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.folder_open_rounded, size: 16, color: Color(0xFFB45309)),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 14,
+              color: Color(0xFFB45309),
+            ),
+          ),
+          const Spacer(),
+          if (pending > 0)
+            Text(
+              '$pending to mark',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFFB45309),
               ),
             ),
-      ],
+          if (pending > 0 && marked > 0)
+            const Text(
+              '  ·  ',
+              style: TextStyle(fontSize: 11.5, color: PortalColors.subtleText),
+            ),
+          if (marked > 0)
+            Text(
+              '$marked done',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF047857),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
