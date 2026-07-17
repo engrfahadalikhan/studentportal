@@ -169,6 +169,37 @@ pw.Widget _phaseTable(
     return lines.join('\n');
   }
 
+  // The Total (final) /100 marks each examiner entered, plus the FINAL average
+  // when more than one examiner marked. This is the primary marks column now.
+  String totalMarksLines(List<FypEvaluation> evals) {
+    final list = evals
+        .where((e) => e.kind == FypEvaluationKind.total)
+        .toList()
+      ..sort((a, b) => a.examinerName.compareTo(b.examinerName));
+    if (list.isEmpty) return '';
+    final lines = [
+      for (final e in list) '${e.marksObtained}/100 — ${e.examinerName}',
+    ];
+    final fin = finalResult(evals);
+    if (fin != null && fin.fromTotal && list.length >= 2) {
+      final m = fin.marks.truncateToDouble() == fin.marks
+          ? fin.marks.toStringAsFixed(0)
+          : fin.marks.toStringAsFixed(1);
+      lines.add('FINAL: $m/100');
+    }
+    return lines.join('\n');
+  }
+
+  // Proposal + SRS breakdown kept in one column for the panels that use them.
+  String proposalSrsLines(List<FypEvaluation> evals) {
+    final p = marksLines(evals, FypEvaluationKind.proposal);
+    final s = marksLines(evals, FypEvaluationKind.srs);
+    final parts = <String>[];
+    if (p.isNotEmpty) parts.add('Proposal:\n$p');
+    if (s.isNotEmpty) parts.add('SRS:\n$s');
+    return parts.join('\n');
+  }
+
   String decision(List<FypEvaluation> evals) {
     if (evals.isEmpty) return '';
     final repeat = evals.any(
@@ -188,8 +219,8 @@ pw.Widget _phaseTable(
         headerCell('#'),
         headerCell('Group / members'),
         headerCell('Supervisor'),
-        headerCell('Proposal marks'),
-        headerCell('SRS marks'),
+        headerCell('Total marks /100'),
+        headerCell('Proposal / SRS'),
         headerCell('Status'),
       ],
     ),
@@ -197,9 +228,8 @@ pw.Widget _phaseTable(
 
   for (final g in groups) {
     final evals = byGroup[g.id] ?? const [];
-    final proposal = marksLines(evals, FypEvaluationKind.proposal);
-    final srs = marksLines(evals, FypEvaluationKind.srs);
-    final fin = finalResult(evals);
+    final totalMarks = totalMarksLines(evals);
+    final proposalSrs = proposalSrsLines(evals);
     final dec = decision(evals);
     final baseStatus = evals.isEmpty ? 'PENDING' : dec;
 
@@ -218,12 +248,6 @@ pw.Widget _phaseTable(
     ];
     final markedCount = assigned.length - pending.length;
     final statusBuf = StringBuffer(baseStatus);
-    if (fin != null && fin.fromTotal) {
-      final marks = fin.marks.truncateToDouble() == fin.marks
-          ? fin.marks.toStringAsFixed(0)
-          : fin.marks.toStringAsFixed(1);
-      statusBuf.write('\nFINAL: $marks/100');
-    }
     if (assigned.isNotEmpty) {
       statusBuf.write('\n$markedCount of ${assigned.length} examiners');
       if (pending.isNotEmpty) {
@@ -244,8 +268,8 @@ pw.Widget _phaseTable(
                 ? g.supervisorName
                 : '${g.supervisorName}\nCo: ${g.coSupervisorName}',
           ),
-          cell(proposal, color: proposal.isEmpty ? null : green),
-          cell(srs, color: srs.isEmpty ? null : green),
+          cell(totalMarks, color: totalMarks.isEmpty ? null : green),
+          cell(proposalSrs, color: proposalSrs.isEmpty ? null : green),
           cell(
             statusBuf.toString(),
             color: baseStatus == 'PENDING'
