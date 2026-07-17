@@ -19,6 +19,7 @@ import '../features/end_summary_page.dart';
 import '../features/local_exam_host_page.dart';
 import '../features/quiz_results_export.dart';
 import '../canscanner/canscanner_page.dart';
+import '../coursefolder/course_folders_page.dart';
 import '../features/slot_collection_page.dart';
 import '../services/app_repository.dart';
 import '../services/assessment_access_service.dart';
@@ -202,6 +203,14 @@ class _TeacherAssessmentShellState extends State<TeacherAssessmentShell> {
           onMarksLists: () => _go(_TeacherSection.marksLists),
           onCanScanner: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const CanScannerPage()),
+          ),
+          onCourseFolders: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => CourseFoldersPage(
+                repository: widget.repository,
+                teacher: widget.teacher,
+              ),
+            ),
           ),
           onAnswerSheets:
               PaperTrackerAccessService.instance.isAllowed(widget.teacher.id)

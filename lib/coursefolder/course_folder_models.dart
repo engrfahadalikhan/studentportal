@@ -1,0 +1,215 @@
+import 'package:flutter/material.dart';
+
+import '../assessment/assessment_models.dart';
+
+/// One sub-folder inside a section (e.g. the section's main files, its
+/// "Samples" best/average/worst, or its "Solutions"). [folderName] empty means
+/// the file sits directly in the section folder.
+class CourseBucket {
+  const CourseBucket(this.key, this.label, this.folderName);
+
+  final String key;
+  final String label;
+  final String folderName;
+}
+
+/// One section of a course folder — mirrors the numbered folders in the model
+/// course folder (outline, lecture notes, quiz, assignment, …).
+class CourseSection {
+  const CourseSection({
+    required this.key,
+    required this.label,
+    required this.folderName,
+    required this.icon,
+    this.hint = '',
+    this.generatable = false,
+    this.assessmentType,
+    this.buckets = const [CourseBucket('main', 'Files', '')],
+  });
+
+  final String key;
+
+  /// Shown in the app.
+  final String label;
+
+  /// The real folder name written into the exported ZIP (matches the model).
+  final String folderName;
+
+  final IconData icon;
+  final String hint;
+
+  /// Quiz / Assignment / Midterm / Final term can generate a question paper
+  /// from the paper generator (same header, teacher name).
+  final bool generatable;
+
+  /// Which paper-generator mode to open when [generatable].
+  final AssessmentType? assessmentType;
+
+  final List<CourseBucket> buckets;
+
+  CourseBucket bucket(String key) =>
+      buckets.firstWhere((b) => b.key == key, orElse: () => buckets.first);
+}
+
+/// The fixed nine-section layout of a course folder, in order.
+const List<CourseSection> courseSections = [
+  CourseSection(
+    key: 'outline',
+    label: 'Course outline & description',
+    folderName: '1 course outline and description',
+    icon: Icons.description_outlined,
+    hint: 'Upload the course outline document.',
+  ),
+  CourseSection(
+    key: 'lectures',
+    label: 'Lecture notes',
+    folderName: '2 Lecture notes',
+    icon: Icons.menu_book_outlined,
+    hint: 'Left empty for now — add lecture notes later.',
+  ),
+  CourseSection(
+    key: 'quiz',
+    label: 'Quiz',
+    folderName: '3 quiz',
+    icon: Icons.quiz_outlined,
+    generatable: true,
+    assessmentType: AssessmentType.quiz,
+    hint: 'Generate or upload the quiz papers, keep samples and solutions.',
+    buckets: [
+      CourseBucket('main', 'Quiz papers', ''),
+      CourseBucket('samples', 'Samples — best / average / worst', 'samples'),
+      CourseBucket('solution', 'Solutions', 'solution'),
+    ],
+  ),
+  CourseSection(
+    key: 'assignment',
+    label: 'Assignment',
+    folderName: '4 Assignment',
+    icon: Icons.assignment_outlined,
+    generatable: true,
+    assessmentType: AssessmentType.assignment,
+    hint: 'Generate or upload the assignment; best/average/worst go to Samples.',
+    buckets: [
+      CourseBucket('main', 'Assignment paper', ''),
+      CourseBucket('samples', 'Samples — best / average / worst', 'samples'),
+      CourseBucket('solution', 'Solutions', 'solution'),
+    ],
+  ),
+  CourseSection(
+    key: 'midterm',
+    label: 'Midterm',
+    folderName: '5 midterm',
+    icon: Icons.edit_note_outlined,
+    generatable: true,
+    assessmentType: AssessmentType.examPaper,
+    hint: 'Midterm paper, its solution and samples.',
+    buckets: [
+      CourseBucket('main', 'Midterm paper', ''),
+      CourseBucket('samples', 'Samples — best / average / worst', 'Samples'),
+      CourseBucket('solution', 'Solutions', 'solution'),
+    ],
+  ),
+  CourseSection(
+    key: 'final',
+    label: 'Final term',
+    folderName: '6 final term',
+    icon: Icons.school_outlined,
+    generatable: true,
+    assessmentType: AssessmentType.examPaper,
+    hint: 'Final term paper, its solution and samples.',
+    buckets: [
+      CourseBucket('main', 'Final term paper', ''),
+      CourseBucket('samples', 'Samples — best / average / worst', 'Samples'),
+      CourseBucket('solution', 'Solutions', 'solution'),
+    ],
+  ),
+  CourseSection(
+    key: 'result',
+    label: 'Result',
+    folderName: '7 result',
+    icon: Icons.grading_outlined,
+    hint: 'Upload the result sheet (Excel/PDF).',
+  ),
+  CourseSection(
+    key: 'attendance',
+    label: 'Attendance',
+    folderName: '8 Attendance',
+    icon: Icons.fact_check_outlined,
+    hint: 'Upload the attendance sheet (Excel/PDF).',
+  ),
+  CourseSection(
+    key: 'log',
+    label: 'Course log',
+    folderName: '9 course log',
+    icon: Icons.history_edu_outlined,
+    hint: 'Upload the course log.',
+  ),
+];
+
+CourseSection sectionByKey(String key) =>
+    courseSections.firstWhere((s) => s.key == key, orElse: () => courseSections.first);
+
+/// One stored file inside a course folder section/bucket.
+class CourseFolderFile {
+  const CourseFolderFile({
+    required this.id,
+    required this.courseId,
+    required this.sectionKey,
+    required this.bucketKey,
+    required this.name,
+    required this.ext,
+    required this.addedAt,
+    this.kind = 'file',
+  });
+
+  final String id;
+  final String courseId;
+  final String sectionKey;
+  final String bucketKey;
+
+  /// Display name (without extension).
+  final String name;
+
+  /// File extension without a dot, e.g. 'pdf', 'docx', 'xlsx'.
+  final String ext;
+  final DateTime addedAt;
+
+  /// 'scan' | 'upload' | 'generated' | 'file' — drives the icon only.
+  final String kind;
+
+  String get fileName => '$name.$ext';
+
+  CourseFolderFile copyWith({String? name}) => CourseFolderFile(
+    id: id,
+    courseId: courseId,
+    sectionKey: sectionKey,
+    bucketKey: bucketKey,
+    name: name ?? this.name,
+    ext: ext,
+    addedAt: addedAt,
+    kind: kind,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'courseId': courseId,
+    'sectionKey': sectionKey,
+    'bucketKey': bucketKey,
+    'name': name,
+    'ext': ext,
+    'addedAt': addedAt.toIso8601String(),
+    'kind': kind,
+  };
+
+  factory CourseFolderFile.fromJson(Map<dynamic, dynamic> m) => CourseFolderFile(
+    id: (m['id'] ?? '').toString(),
+    courseId: (m['courseId'] ?? '').toString(),
+    sectionKey: (m['sectionKey'] ?? '').toString(),
+    bucketKey: (m['bucketKey'] ?? 'main').toString(),
+    name: (m['name'] ?? 'File').toString(),
+    ext: (m['ext'] ?? 'pdf').toString(),
+    addedAt:
+        DateTime.tryParse((m['addedAt'] ?? '').toString()) ?? DateTime.now(),
+    kind: (m['kind'] ?? 'file').toString(),
+  );
+}

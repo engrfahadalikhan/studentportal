@@ -139,22 +139,28 @@ class CanScannerStore {
 
   /// One A4 page per scanned image, whole image shown (BoxFit.contain), no
   /// margins — the scanner has already cropped and enhanced each page.
-  Future<Uint8List> _buildPdf(List<String> imagePaths) async {
-    final doc = pw.Document();
-    for (final path in imagePaths) {
-      final file = File(path);
-      if (!await file.exists()) continue;
-      final image = pw.MemoryImage(await file.readAsBytes());
-      doc.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat.a4,
-          margin: pw.EdgeInsets.zero,
-          build: (ctx) => pw.Center(
-            child: pw.Image(image, fit: pw.BoxFit.contain),
-          ),
+  Future<Uint8List> _buildPdf(List<String> imagePaths) =>
+      buildScanPdf(imagePaths);
+}
+
+/// Assembles document-scanner images into an A4 PDF (one page per image,
+/// BoxFit.contain, no margins). Shared by CanScanner and the Course Folders
+/// module so a scan can be saved into either place.
+Future<Uint8List> buildScanPdf(List<String> imagePaths) async {
+  final doc = pw.Document();
+  for (final path in imagePaths) {
+    final file = File(path);
+    if (!await file.exists()) continue;
+    final image = pw.MemoryImage(await file.readAsBytes());
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: pw.EdgeInsets.zero,
+        build: (ctx) => pw.Center(
+          child: pw.Image(image, fit: pw.BoxFit.contain),
         ),
-      );
-    }
-    return doc.save();
+      ),
+    );
   }
+  return doc.save();
 }

@@ -19,6 +19,7 @@ class PaperGeneratorScreen extends StatefulWidget {
     required this.onAssessmentCreated,
     this.initialCourseId,
     this.assessmentType = AssessmentType.examPaper,
+    this.onSaveToFolder,
   });
 
   final AppRepository repository;
@@ -29,6 +30,13 @@ class PaperGeneratorScreen extends StatefulWidget {
   /// Which kind of paper this generator builds (quiz / assignment / exam).
   /// Drives the saved type, default title, and instruction text.
   final AssessmentType assessmentType;
+
+  /// When set (Course Folders launches it this way), the generated PDF can be
+  /// saved straight into a course-folder section — a "Save to course folder"
+  /// button appears beside Share/Download. Given the built PDF bytes and a
+  /// suggested filename.
+  final Future<void> Function(Uint8List pdf, String suggestedName)?
+  onSaveToFolder;
 
   @override
   State<PaperGeneratorScreen> createState() => _PaperGeneratorScreenState();
@@ -779,6 +787,20 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
     );
   }
 
+  Future<void> _saveToFolder() async {
+    final cb = widget.onSaveToFolder;
+    if (cb == null || _generatedPdf == null) return;
+    await cb(
+      _generatedPdf!,
+      '${_buildExportFileName(isDraft: _generatedPdfIsDraft)}.pdf',
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saved into the course folder.')),
+      );
+    }
+  }
+
   Widget _buildPdfActionButtons() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -793,22 +815,39 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
           icon: const Icon(Icons.download_rounded),
           label: const Text('Download PDF'),
         );
+        final saveToFolderButton = widget.onSaveToFolder == null
+            ? null
+            : SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _generatedPdf == null ? null : _saveToFolder,
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                  label: const Text('Save to course folder'),
+                ),
+              );
 
-        if (!useRow) {
-          return Column(
-            children: [
-              SizedBox(width: double.infinity, child: shareButton),
-              const SizedBox(height: 12),
-              SizedBox(width: double.infinity, child: downloadButton),
-            ],
-          );
-        }
+        final actions = useRow
+            ? Row(
+                children: [
+                  Expanded(child: shareButton),
+                  const SizedBox(width: 12),
+                  Expanded(child: downloadButton),
+                ],
+              )
+            : Column(
+                children: [
+                  SizedBox(width: double.infinity, child: shareButton),
+                  const SizedBox(height: 12),
+                  SizedBox(width: double.infinity, child: downloadButton),
+                ],
+              );
 
-        return Row(
+        if (saveToFolderButton == null) return actions;
+        return Column(
           children: [
-            Expanded(child: shareButton),
-            const SizedBox(width: 12),
-            Expanded(child: downloadButton),
+            saveToFolderButton,
+            const SizedBox(height: 12),
+            actions,
           ],
         );
       },

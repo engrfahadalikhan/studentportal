@@ -31,6 +31,7 @@ class TeacherDashboardHomeView extends StatelessWidget {
     required this.onChangePassword,
     required this.onMarksLists,
     required this.onCanScanner,
+    required this.onCourseFolders,
     this.onAnswerSheets,
     this.onSlotCollection,
     this.onDataShare,
@@ -51,6 +52,10 @@ class TeacherDashboardHomeView extends StatelessWidget {
   /// Opens CanScanner — the built-in document scanner (scan a document to a
   /// PDF). Open to every teacher, no admin permission needed.
   final VoidCallback onCanScanner;
+
+  /// Opens Course Folders — per-course folders (outline, quiz, assignment, …)
+  /// filled by scan / upload / generate and exported as a ZIP.
+  final VoidCallback onCourseFolders;
 
   /// Set (non-null) only when the admin allowed this teacher to use the
   /// answer-sheet / marking tracker — then a panel for it is shown.
@@ -181,6 +186,12 @@ class TeacherDashboardHomeView extends StatelessWidget {
                 label: 'CamScanner',
                 sub: 'Scan a document to PDF',
                 onTap: onCanScanner,
+              ),
+              WheelItem(
+                icon: Icons.folder_special_outlined,
+                label: 'Course Folders',
+                sub: 'Build a course folder',
+                onTap: onCourseFolders,
               ),
               WheelItem(
                 icon: Icons.password_outlined,
