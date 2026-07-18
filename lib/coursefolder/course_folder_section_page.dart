@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../assessment/assessment_models.dart';
 import '../assessment/paper_generator_screen.dart';
@@ -10,6 +11,7 @@ import '../services/app_repository.dart';
 import '../ui/student_portal_shell.dart';
 import 'course_folder_models.dart';
 import 'course_folder_store.dart';
+import 'course_outline_form_page.dart';
 
 /// One section of a course folder (e.g. Assignment): its buckets (papers /
 /// samples / solutions) with the stored files, and Scan / Upload / Generate
@@ -162,11 +164,12 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
   Future<void> _open(CourseFolderFile f) async {
     try {
       final file = await widget.store.physicalFile(f);
-      final bytes = await file.readAsBytes();
       if (f.ext == 'pdf') {
+        final bytes = await file.readAsBytes();
         await Printing.layoutPdf(onLayout: (_) async => bytes, name: f.name);
       } else {
-        await Printing.sharePdf(bytes: bytes, filename: f.fileName);
+        // Word/Excel/images can't render in-app — hand off to another app.
+        await Share.shareXFiles([XFile(file.path)]);
       }
     } catch (e) {
       _snack('Could not open: $e', error: true);
@@ -176,10 +179,14 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
   Future<void> _share(CourseFolderFile f) async {
     try {
       final file = await widget.store.physicalFile(f);
-      await Printing.sharePdf(
-        bytes: await file.readAsBytes(),
-        filename: f.fileName,
-      );
+      if (f.ext == 'pdf') {
+        await Printing.sharePdf(
+          bytes: await file.readAsBytes(),
+          filename: f.fileName,
+        );
+      } else {
+        await Share.shareXFiles([XFile(file.path)]);
+      }
     } catch (e) {
       _snack('Could not share: $e', error: true);
     }
@@ -284,6 +291,13 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
                 subtitle: const Text('Same header & teacher name'),
                 onTap: () => Navigator.pop(ctx, 'generate'),
               ),
+            if (widget.section.key == 'outline' && bucket.key == 'main')
+              ListTile(
+                leading: const Icon(Icons.description_outlined),
+                title: const Text('Generate course outline (Word)'),
+                subtitle: const Text('AUST outline — auto-filled, editable'),
+                onTap: () => Navigator.pop(ctx, 'outline'),
+              ),
           ],
         ),
       ),
@@ -295,6 +309,25 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
         await _upload(bucket);
       case 'generate':
         await _generate(bucket);
+      case 'outline':
+        await _generateOutline(bucket);
+    }
+  }
+
+  Future<void> _generateOutline(CourseBucket bucket) async {
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => CourseOutlineFormPage(
+          course: widget.course,
+          store: widget.store,
+          sectionKey: widget.section.key,
+          bucketKey: bucket.key,
+        ),
+      ),
+    );
+    if (done == true) {
+      await _reload();
+      _snack('Course outline saved.');
     }
   }
 
