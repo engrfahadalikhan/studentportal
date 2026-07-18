@@ -31,17 +31,20 @@ class _CourseOutlineFormPageState extends State<CourseOutlineFormPage> {
   late final TextEditingController _session;
   final _effective = TextEditingController();
   final _duration = TextEditingController(text: '16');
+  final _lecturesPerWeek = TextEditingController(text: '2');
   final _weekly = TextEditingController(text: '2 Lectures (90 Minutes each)');
   final _intro = TextEditingController();
   final _outlines = TextEditingController();
   final _resources = TextEditingController();
-  final _weekTopics = TextEditingController();
+  // One controller per lecture (weeks × lectures-per-week), in order.
+  final List<TextEditingController> _lectureCtrls = [];
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _session = TextEditingController(text: widget.course.session);
+    _syncLectureControllers();
   }
 
   @override
@@ -49,31 +52,46 @@ class _CourseOutlineFormPageState extends State<CourseOutlineFormPage> {
     _session.dispose();
     _effective.dispose();
     _duration.dispose();
+    _lecturesPerWeek.dispose();
     _weekly.dispose();
     _intro.dispose();
     _outlines.dispose();
     _resources.dispose();
-    _weekTopics.dispose();
+    for (final c in _lectureCtrls) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  int get _weeks => int.tryParse(_duration.text.trim()) ?? 0;
+  int get _lpw => int.tryParse(_lecturesPerWeek.text.trim()) ?? 0;
+
+  /// Resizes the per-lecture controllers to weeks × lectures-per-week,
+  /// keeping any text already typed.
+  void _syncLectureControllers() {
+    final target = (_weeks < 0 ? 0 : _weeks) * (_lpw < 0 ? 0 : _lpw);
+    final capped = target > 300 ? 300 : target; // safety cap
+    while (_lectureCtrls.length < capped) {
+      _lectureCtrls.add(TextEditingController());
+    }
+    while (_lectureCtrls.length > capped) {
+      _lectureCtrls.removeLast().dispose();
+    }
   }
 
   Future<void> _generate() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final weeks = int.tryParse(_duration.text.trim()) ?? 16;
-      // One line per lecture (in order); keep internal blanks so positions map,
-      // drop only trailing empty lines.
-      final lines = _weekTopics.text.replaceAll('\r\n', '\n').split('\n');
-      while (lines.isNotEmpty && lines.last.trim().isEmpty) {
-        lines.removeLast();
-      }
-      final topics = [for (final l in lines) l.trim()];
+      final weeks = _weeks < 1 ? 16 : _weeks;
+      final lpw = _lpw < 1 ? 2 : _lpw;
+      final topics = [for (final c in _lectureCtrls) c.text.trim()];
       final bytes = await buildCourseOutlineDocx(
         course: widget.course,
         session: _session.text.trim(),
         effectiveFrom: _effective.text.trim(),
-        durationWeeks: weeks < 1 ? 16 : weeks,
+        durationWeeks: weeks,
+        lecturesPerWeek: lpw,
         weeklyPattern: _weekly.text.trim(),
         courseIntro: _intro.text.trim(),
         courseOutlines: _outlines.text.trim(),
@@ -156,11 +174,6 @@ class _CourseOutlineFormPageState extends State<CourseOutlineFormPage> {
           const SizedBox(height: 16),
           _field(_session, 'Session', hint: 'e.g. SP26'),
           _field(_effective, 'Effective from', hint: 'e.g. 2nd March, 2026'),
-          _field(
-            _duration,
-            'Course duration (weeks)',
-            keyboard: TextInputType.number,
-          ),
           _field(_weekly, 'Weekly tuition pattern'),
           _field(_intro, 'Course introduction', lines: 4, optional: true),
           _field(_outlines, 'Course outlines', lines: 4, optional: true),
@@ -170,13 +183,7 @@ class _CourseOutlineFormPageState extends State<CourseOutlineFormPage> {
             lines: 4,
             optional: true,
           ),
-          _field(
-            _weekTopics,
-            'Week-wise topics (one lecture per line)',
-            lines: 6,
-            optional: true,
-            hint: 'Line 1 → Week 1 Lecture 1, line 2 → Lecture 2, …',
-          ),
+          _weekPlanSection(),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
@@ -195,6 +202,90 @@ class _CourseOutlineFormPageState extends State<CourseOutlineFormPage> {
               label: Text(_busy ? 'Generating…' : 'Generate & save to folder'),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _weekPlanSection() {
+    final weeks = _weeks;
+    final lpw = _lpw;
+    final showRows = weeks > 0 && lpw > 0 && weeks * lpw <= 300;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: PortalColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Week-wise plan',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Enter total weeks and lectures per week, then fill each lecture’s '
+            'topic (optional — blanks stay blank to fill in Word).',
+            style: TextStyle(fontSize: 11.5, color: PortalColors.subtleText),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _field(
+                  _duration,
+                  'Total weeks',
+                  keyboard: TextInputType.number,
+                  bottom: 0,
+                  onChanged: (_) => setState(_syncLectureControllers),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _field(
+                  _lecturesPerWeek,
+                  'Lectures / week',
+                  keyboard: TextInputType.number,
+                  bottom: 0,
+                  onChanged: (_) => setState(_syncLectureControllers),
+                ),
+              ),
+            ],
+          ),
+          if (!showRows) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Enter a valid number of weeks and lectures per week to list the '
+              'lectures.',
+              style: TextStyle(fontSize: 12, color: PortalColors.subtleText),
+            ),
+          ] else
+            for (var w = 1; w <= weeks; w++) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: Text(
+                  'Week $w',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                    color: PortalColors.brandBlue,
+                  ),
+                ),
+              ),
+              for (var l = 1; l <= lpw; l++)
+                if ((w - 1) * lpw + (l - 1) < _lectureCtrls.length)
+                  _field(
+                    _lectureCtrls[(w - 1) * lpw + (l - 1)],
+                    'Lecture ${(w - 1) * lpw + l}',
+                    lines: 2,
+                    optional: true,
+                    bottom: 8,
+                  ),
+            ],
         ],
       ),
     );
@@ -225,18 +316,22 @@ class _CourseOutlineFormPageState extends State<CourseOutlineFormPage> {
     bool optional = false,
     String? hint,
     TextInputType? keyboard,
+    double bottom = 12,
+    ValueChanged<String>? onChanged,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: bottom),
       child: TextField(
         controller: c,
         maxLines: lines,
+        onChanged: onChanged,
         keyboardType: keyboard ??
             (lines > 1 ? TextInputType.multiline : TextInputType.text),
         textCapitalization: TextCapitalization.sentences,
         decoration: InputDecoration(
           labelText: optional ? '$label (optional)' : label,
           hintText: hint,
+          isDense: true,
           alignLabelWithHint: true,
           filled: true,
           fillColor: Colors.white,

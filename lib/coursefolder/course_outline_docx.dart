@@ -16,6 +16,7 @@ Future<Uint8List> buildCourseOutlineDocx({
   required String session,
   required String effectiveFrom,
   required int durationWeeks,
+  required int lecturesPerWeek,
   required String weeklyPattern,
   required String courseIntro,
   required String courseOutlines,
@@ -50,7 +51,7 @@ Future<Uint8List> buildCourseOutlineDocx({
     }
     if (file.name == 'word/document.xml') {
       var xml = utf8.decode(file.content as List<int>);
-      xml = _fillWeekRows(xml, durationWeeks, weekTopics);
+      xml = _fillWeekRows(xml, durationWeeks, lecturesPerWeek, weekTopics);
       scalar.forEach((k, v) => xml = xml.replaceAll(k, v));
       final bytes = utf8.encode(xml);
       out.addFile(ArchiveFile(file.name, bytes.length, bytes));
@@ -70,9 +71,14 @@ Future<Uint8List> buildCourseOutlineDocx({
 }
 
 /// Replaces the single template week-row (`{{WK_W}}…`) with one row per lecture:
-/// weeks × 2 lectures, auto-numbered, content taken from [weekTopics] in order
-/// (blank when not provided).
-String _fillWeekRows(String xml, int weeks, List<String> topics) {
+/// weeks × [lecturesPerWeek], auto-numbered, content taken from [topics] in
+/// order (blank when not provided).
+String _fillWeekRows(
+  String xml,
+  int weeks,
+  int lecturesPerWeek,
+  List<String> topics,
+) {
   final tokenAt = xml.indexOf('{{WK_W}}');
   if (tokenAt < 0) return xml;
   final trStart = xml.lastIndexOf('<w:tr', tokenAt);
@@ -81,10 +87,11 @@ String _fillWeekRows(String xml, int weeks, List<String> topics) {
   final trEnd = trEndMarker + '</w:tr>'.length;
   final rowTemplate = xml.substring(trStart, trEnd);
 
+  final perWeek = lecturesPerWeek < 1 ? 1 : lecturesPerWeek;
   final buffer = StringBuffer();
-  final totalLectures = weeks * 2;
+  final totalLectures = weeks * perWeek;
   for (var lecture = 1; lecture <= totalLectures; lecture++) {
-    final week = ((lecture - 1) ~/ 2) + 1;
+    final week = ((lecture - 1) ~/ perWeek) + 1;
     final content = lecture - 1 < topics.length ? topics[lecture - 1] : '';
     buffer.write(
       rowTemplate
