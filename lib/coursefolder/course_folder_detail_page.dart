@@ -43,17 +43,19 @@ class _CourseFolderDetailPageState extends State<CourseFolderDetailPage> {
     _seedThenReload();
   }
 
-  /// First open of an empty course auto-creates its defaults (outline + the
-  /// 3 quizzes / assignment / midterm / final papers + Word solutions).
+  /// Every open tops up the course's defaults (outline + the 3 quizzes /
+  /// assignment / midterm / final papers + Word solutions). Idempotent — only
+  /// missing items are created, so a course that already has some files (e.g.
+  /// a scanned sample) still receives the rest of its defaults.
   Future<void> _seedThenReload() async {
     final count = await widget.store.countForCourse(widget.course.id);
-    if (count == 0) {
-      if (mounted) setState(() => _seeding = true);
-      try {
-        await seedCourseDefaults(widget.store, widget.course);
-      } catch (_) {}
-      if (mounted) setState(() => _seeding = false);
-    }
+    // Spinner only when the folder is empty (first build takes a moment);
+    // top-ups on later opens are quick and run quietly.
+    if (count == 0 && mounted) setState(() => _seeding = true);
+    try {
+      await seedCourseDefaults(widget.store, widget.course);
+    } catch (_) {}
+    if (mounted) setState(() => _seeding = false);
     await _reload();
   }
 
