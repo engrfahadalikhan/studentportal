@@ -1,8 +1,4 @@
-import 'dart:typed_data';
-
 import '../assessment/assessment_models.dart';
-import '../assessment/paper_generator_models.dart';
-import '../assessment/paper_generator_pdf_service.dart';
 import '../assessment/registration_course_data.dart';
 import 'course_folder_models.dart';
 import 'course_folder_store.dart';
@@ -32,30 +28,6 @@ Future<bool> _has(
   final files = await store.filesFor(c.id, sectionKey, bucketKey: bucketKey);
   final lower = name.trim().toLowerCase();
   return files.any((f) => f.name.trim().toLowerCase() == lower);
-}
-
-/// A blank exam paper PDF (AUST header + info table + one placeholder line) —
-/// the default paper before the teacher builds a real one in the generator.
-Future<Uint8List> _blankPaperPdf(AssessmentCourse c) {
-  return buildExamPdf(
-    PaperFormData(
-      teacherName: c.instructor,
-      subject: '${c.courseName} (${c.courseCode})',
-      dateTime: '',
-      className: '${c.program} ${c.section}',
-      program: c.program,
-      questions: const [
-        PaperQuestionData(
-          number: '1',
-          text: '(Questions to be added)',
-          marks: '0',
-          clo: '',
-          plo: '',
-          subparts: [],
-        ),
-      ],
-    ),
-  );
 }
 
 /// Seeds one course's default content, skipping anything already present
@@ -93,15 +65,21 @@ Future<void> seedCourseDefaults(
   for (final section in courseSections) {
     if (!section.paperSection) continue;
     for (final item in section.defaultItems) {
+      // Default paper is an editable WORD file (the teacher writes the
+      // questions in Word later). A phone-generated paper stays a PDF.
       if (!await _has(store, c, section.key, 'main', item)) {
-        final pdf = await _blankPaperPdf(c);
+        final paper = await buildExamPaperDocx(
+          course: c,
+          title: item,
+          examTerm: section.examLabel,
+        );
         await store.addBytes(
           courseId: c.id,
           sectionKey: section.key,
           bucketKey: 'main',
           name: item,
-          ext: 'pdf',
-          bytes: pdf,
+          ext: 'docx',
+          bytes: paper,
           kind: 'generated',
         );
       }

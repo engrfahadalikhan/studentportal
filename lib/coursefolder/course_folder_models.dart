@@ -69,7 +69,7 @@ const List<CourseSection> courseSections = [
   CourseSection(
     key: 'outline',
     label: 'Course outline & description',
-    folderName: '1 course outline and description',
+    folderName: '1 Course outline and description',
     icon: Icons.description_outlined,
     hint: 'Upload the course outline document.',
   ),
@@ -83,7 +83,7 @@ const List<CourseSection> courseSections = [
   CourseSection(
     key: 'quiz',
     label: 'Quiz',
-    folderName: '3 quiz',
+    folderName: '3 Quiz',
     icon: Icons.quiz_outlined,
     generatable: true,
     assessmentType: AssessmentType.quiz,
@@ -117,7 +117,7 @@ const List<CourseSection> courseSections = [
   CourseSection(
     key: 'midterm',
     label: 'Midterm',
-    folderName: '5 midterm',
+    folderName: '5 Midterm',
     icon: Icons.edit_note_outlined,
     generatable: true,
     assessmentType: AssessmentType.examPaper,
@@ -134,7 +134,7 @@ const List<CourseSection> courseSections = [
   CourseSection(
     key: 'final',
     label: 'Final term',
-    folderName: '6 final term',
+    folderName: '6 Final term',
     icon: Icons.school_outlined,
     generatable: true,
     assessmentType: AssessmentType.examPaper,
@@ -151,7 +151,7 @@ const List<CourseSection> courseSections = [
   CourseSection(
     key: 'result',
     label: 'Result',
-    folderName: '7 result',
+    folderName: '7 Result',
     icon: Icons.grading_outlined,
     hint: 'Upload the result sheet (Excel/PDF).',
   ),
@@ -165,7 +165,7 @@ const List<CourseSection> courseSections = [
   CourseSection(
     key: 'log',
     label: 'Course log',
-    folderName: '9 course log',
+    folderName: '9 Course log',
     icon: Icons.history_edu_outlined,
     hint: 'Upload the course log.',
   ),
