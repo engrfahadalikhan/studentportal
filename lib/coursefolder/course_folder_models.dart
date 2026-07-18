@@ -24,6 +24,9 @@ class CourseSection {
     this.hint = '',
     this.generatable = false,
     this.assessmentType,
+    this.paperSection = false,
+    this.examLabel = '',
+    this.defaultItems = const [],
     this.buckets = const [CourseBucket('main', 'Files', '')],
   });
 
@@ -44,6 +47,16 @@ class CourseSection {
 
   /// Which paper-generator mode to open when [generatable].
   final AssessmentType? assessmentType;
+
+  /// Quiz/Assignment/Midterm/Final: numbered paper items, each with an
+  /// auto-created Word solution; Add offers only "Generate question paper".
+  final bool paperSection;
+
+  /// Header line for the generated Word solution (e.g. "Mid-Term Examination").
+  final String examLabel;
+
+  /// Default item base-names seeded into a fresh folder (e.g. Quiz 1/2/3).
+  final List<String> defaultItems;
 
   final List<CourseBucket> buckets;
 
@@ -74,7 +87,10 @@ const List<CourseSection> courseSections = [
     icon: Icons.quiz_outlined,
     generatable: true,
     assessmentType: AssessmentType.quiz,
-    hint: 'Generate or upload the quiz papers, keep samples and solutions.',
+    paperSection: true,
+    examLabel: 'Quiz',
+    defaultItems: ['Quiz 1', 'Quiz 2', 'Quiz 3'],
+    hint: 'Generate each quiz paper; its Word solution is created alongside.',
     buckets: [
       CourseBucket('main', 'Quiz papers', ''),
       CourseBucket('samples', 'Samples — best / average / worst', 'samples'),
@@ -88,7 +104,10 @@ const List<CourseSection> courseSections = [
     icon: Icons.assignment_outlined,
     generatable: true,
     assessmentType: AssessmentType.assignment,
-    hint: 'Generate or upload the assignment; best/average/worst go to Samples.',
+    paperSection: true,
+    examLabel: 'Assignment',
+    defaultItems: ['Assignment 1'],
+    hint: 'Generate the assignment; its Word solution is created alongside.',
     buckets: [
       CourseBucket('main', 'Assignment paper', ''),
       CourseBucket('samples', 'Samples — best / average / worst', 'samples'),
@@ -102,7 +121,10 @@ const List<CourseSection> courseSections = [
     icon: Icons.edit_note_outlined,
     generatable: true,
     assessmentType: AssessmentType.examPaper,
-    hint: 'Midterm paper, its solution and samples.',
+    paperSection: true,
+    examLabel: 'Mid-Term Examination',
+    defaultItems: ['Midterm'],
+    hint: 'Midterm paper, its Word solution and samples.',
     buckets: [
       CourseBucket('main', 'Midterm paper', ''),
       CourseBucket('samples', 'Samples — best / average / worst', 'Samples'),
@@ -116,7 +138,10 @@ const List<CourseSection> courseSections = [
     icon: Icons.school_outlined,
     generatable: true,
     assessmentType: AssessmentType.examPaper,
-    hint: 'Final term paper, its solution and samples.',
+    paperSection: true,
+    examLabel: 'Final-Term Examination',
+    defaultItems: ['Final term'],
+    hint: 'Final term paper, its Word solution and samples.',
     buckets: [
       CourseBucket('main', 'Final term paper', ''),
       CourseBucket('samples', 'Samples — best / average / worst', 'Samples'),

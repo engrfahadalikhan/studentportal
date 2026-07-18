@@ -9,9 +9,11 @@ import '../assessment/assessment_models.dart';
 import '../assessment/paper_generator_screen.dart';
 import '../services/app_repository.dart';
 import '../ui/student_portal_shell.dart';
+import 'course_folder_defaults.dart';
 import 'course_folder_models.dart';
 import 'course_folder_store.dart';
 import 'course_outline_form_page.dart';
+import 'exam_solution_docx.dart';
 
 /// One section of a course folder (e.g. Assignment): its buckets (papers /
 /// samples / solutions) with the stored files, and Scan / Upload / Generate
@@ -65,7 +67,7 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
 
   // ---- actions -----------------------------------------------------------
 
-  Future<void> _scan(CourseBucket bucket) async {
+  Future<void> _scan(CourseBucket bucket, {String? presetName}) async {
     if (_busy) return;
     List<String>? images;
     try {
@@ -75,10 +77,11 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
       return;
     }
     if (images == null || images.isEmpty) return;
-    final name = await _askName(
-      'Name this scan',
-      'Scan ${DateFormat('dd MMM, hh:mm a').format(DateTime.now())}',
-    );
+    final name = presetName ??
+        await _askName(
+          'Name this scan',
+          'Scan ${DateFormat('dd MMM, hh:mm a').format(DateTime.now())}',
+        );
     if (name == null) return;
     setState(() => _busy = true);
     try {
@@ -98,7 +101,7 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
     }
   }
 
-  Future<void> _upload(CourseBucket bucket) async {
+  Future<void> _upload(CourseBucket bucket, {String? presetName}) async {
     if (_busy) return;
     final result = await FilePicker.platform.pickFiles(withData: false);
     if (result == null || result.files.isEmpty) return;
@@ -111,7 +114,7 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
     final suggested = picked.name.contains('.')
         ? picked.name.substring(0, picked.name.lastIndexOf('.'))
         : picked.name;
-    final name = await _askName('Name this file', suggested);
+    final name = presetName ?? await _askName('Name this file', suggested);
     if (name == null) return;
     setState(() => _busy = true);
     try {
@@ -131,7 +134,10 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
     }
   }
 
-  Future<void> _generate(CourseBucket bucket) async {
+  /// Opens the paper generator for a numbered item (e.g. "Quiz 1"). The
+  /// generated PDF is saved under [item]; a matching Word solution is created
+  /// alongside in the section's solution bucket.
+  Future<void> _generatePaper(String item) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PaperGeneratorScreen(
@@ -141,24 +147,73 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
           assessmentType:
               widget.section.assessmentType ?? AssessmentType.examPaper,
           onAssessmentCreated: (_) {},
-          onSaveToFolder: (pdf, suggestedName) async {
-            final base = suggestedName.toLowerCase().endsWith('.pdf')
-                ? suggestedName.substring(0, suggestedName.length - 4)
-                : suggestedName;
+          onSaveToFolder: (pdf, _) async {
             await widget.store.addBytes(
               courseId: widget.course.id,
               sectionKey: widget.section.key,
-              bucketKey: bucket.key,
-              name: base,
+              bucketKey: 'main',
+              name: item,
               ext: 'pdf',
               bytes: pdf,
               kind: 'generated',
             );
+            // Auto-create the Word solution next to the paper (if not there).
+            final sol = solutionName(item);
+            final existing = await widget.store.filesFor(
+              widget.course.id,
+              widget.section.key,
+              bucketKey: 'solution',
+            );
+            if (!existing.any(
+              (f) => f.name.trim().toLowerCase() == sol.toLowerCase(),
+            )) {
+              final bytes = await buildExamSolutionDocx(
+                course: widget.course,
+                title: item,
+                examTerm: widget.section.examLabel,
+              );
+              await widget.store.addBytes(
+                courseId: widget.course.id,
+                sectionKey: widget.section.key,
+                bucketKey: 'solution',
+                name: sol,
+                ext: 'docx',
+                bytes: bytes,
+                kind: 'generated',
+              );
+            }
           },
         ),
       ),
     );
     await _reload();
+  }
+
+  /// Generate a blank Word solution for a numbered item (solution bucket).
+  Future<void> _generateSolution(String item) async {
+    setState(() => _busy = true);
+    try {
+      final bytes = await buildExamSolutionDocx(
+        course: widget.course,
+        title: item,
+        examTerm: widget.section.examLabel,
+      );
+      await widget.store.addBytes(
+        courseId: widget.course.id,
+        sectionKey: widget.section.key,
+        bucketKey: 'solution',
+        name: solutionName(item),
+        ext: 'docx',
+        bytes: bytes,
+        kind: 'generated',
+      );
+      await _reload();
+      _snack('Solution file created.');
+    } catch (e) {
+      _snack('Could not create solution: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _open(CourseFolderFile f) async {
@@ -265,8 +320,78 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
     );
   }
 
+  /// Base item name for the paper section, e.g. "Quiz", "Assignment",
+  /// "Midterm", "Final term" (the default items minus any trailing number).
+  String get _itemBase => widget.section.defaultItems.isNotEmpty
+      ? widget.section.defaultItems.first.replaceAll(RegExp(r'\s*\d+$'), '')
+      : widget.section.label;
+
   Future<void> _addSheet(CourseBucket bucket) async {
-    final action = await showModalBottomSheet<String>(
+    final section = widget.section;
+    // --- Outline: only "Generate course outline" ---
+    if (section.key == 'outline') {
+      await _generateOutline(bucket);
+      return;
+    }
+    // --- Paper section, papers bucket: only "Generate question paper" ---
+    if (section.paperSection && bucket.key == 'main') {
+      final item = await _promptNumber('Which ${_itemBase.toLowerCase()}?');
+      if (item != null) await _generatePaper(item);
+      return;
+    }
+    // --- Paper section, samples bucket: number + best/average/worst ---
+    if (section.paperSection && bucket.key == 'samples') {
+      final label = await _promptNumberAndCategory();
+      if (label == null) return;
+      final how = await _scanOrUpload();
+      if (how == 'scan') await _scan(bucket, presetName: label);
+      if (how == 'upload') await _upload(bucket, presetName: label);
+      return;
+    }
+    // --- Paper section, solution bucket: scan/upload + blank solution ---
+    if (section.paperSection && bucket.key == 'solution') {
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.description_outlined),
+                title: const Text('Generate blank solution (Word)'),
+                subtitle: const Text('AUST header — write the solution later'),
+                onTap: () => Navigator.pop(ctx, 'gensol'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.document_scanner_rounded),
+                title: const Text('Scan (CamScanner)'),
+                onTap: () => Navigator.pop(ctx, 'scan'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.upload_file_rounded),
+                title: const Text('Upload a file'),
+                onTap: () => Navigator.pop(ctx, 'upload'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (action == 'gensol') {
+        final item = await _promptNumber('Solution for which ${_itemBase.toLowerCase()}?');
+        if (item != null) await _generateSolution(item);
+      }
+      if (action == 'scan') await _scan(bucket);
+      if (action == 'upload') await _upload(bucket);
+      return;
+    }
+    // --- Everything else (result / attendance / log): scan or upload ---
+    final how = await _scanOrUpload();
+    if (how == 'scan') await _scan(bucket);
+    if (how == 'upload') await _upload(bucket);
+  }
+
+  Future<String?> _scanOrUpload() {
+    return showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -284,34 +409,97 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
               subtitle: const Text('PDF, Word, Excel, image…'),
               onTap: () => Navigator.pop(ctx, 'upload'),
             ),
-            if (widget.section.generatable && bucket.key == 'main')
-              ListTile(
-                leading: const Icon(Icons.auto_awesome_outlined),
-                title: const Text('Generate question paper'),
-                subtitle: const Text('Same header & teacher name'),
-                onTap: () => Navigator.pop(ctx, 'generate'),
-              ),
-            if (widget.section.key == 'outline' && bucket.key == 'main')
-              ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: const Text('Generate course outline (Word)'),
-                subtitle: const Text('AUST outline — auto-filled, editable'),
-                onTap: () => Navigator.pop(ctx, 'outline'),
-              ),
           ],
         ),
       ),
     );
-    switch (action) {
-      case 'scan':
-        await _scan(bucket);
-      case 'upload':
-        await _upload(bucket);
-      case 'generate':
-        await _generate(bucket);
-      case 'outline':
-        await _generateOutline(bucket);
-    }
+  }
+
+  /// Asks for a number and returns `base N` (e.g. "Quiz 2").
+  Future<String?> _promptNumber(String title) async {
+    final next = _inBucket('main').length + 1;
+    final controller = TextEditingController(text: '$next');
+    final n = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: '$_itemBase number',
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    if (n == null) return null;
+    final num = n.trim();
+    return num.isEmpty ? _itemBase : '$_itemBase $num';
+  }
+
+  /// Asks for a number + Best/Average/Worst; returns `base N — Category`.
+  Future<String?> _promptNumberAndCategory() async {
+    final next = 1;
+    final controller = TextEditingController(text: '$next');
+    var category = 'Best';
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('Which ${_itemBase.toLowerCase()} sample?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: '$_itemBase number',
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'Best', label: Text('Best')),
+                  ButtonSegment(value: 'Average', label: Text('Average')),
+                  ButtonSegment(value: 'Worst', label: Text('Worst')),
+                ],
+                selected: {category},
+                onSelectionChanged: (s) => setLocal(() => category = s.first),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final num = controller.text.trim();
+                final base = num.isEmpty ? _itemBase : '$_itemBase $num';
+                Navigator.pop(ctx, '$base — $category');
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _generateOutline(CourseBucket bucket) async {

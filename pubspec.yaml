@@ -59,6 +59,7 @@ flutter:
     - assets/image1.png
     - assets/cs_logo.jpeg
     - assets/course_outline_template.docx
+    - assets/exam_solution_template.docx
     - assets/fonts/times.ttf
     - assets/fonts/timesbd.ttf
     - assets/fonts/timesi.ttf

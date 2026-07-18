@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../assessment/assessment_models.dart';
 import '../services/app_repository.dart';
 import '../ui/student_portal_shell.dart';
+import 'course_folder_defaults.dart';
 import 'course_folder_detail_page.dart';
 import 'course_folder_store.dart';
 
@@ -68,12 +69,104 @@ class _CourseFoldersPageState extends State<CourseFoldersPage> {
     await _load();
   }
 
+  /// Bulk-generate the default content (outline + papers + solutions) for every
+  /// course of every instructor, with a progress dialog. Idempotent.
+  Future<void> _generateAll() async {
+    final total = allDistinctCourses().length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Generate all folders?'),
+        content: Text(
+          'This builds the default files (course outline, 3 quizzes, '
+          'assignment, midterm, final term — each with a Word solution) for '
+          'ALL $total courses of every teacher.\n\n'
+          'It can take several minutes and use a lot of storage. Already-made '
+          'files are kept. You can stop midway.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Generate'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final progress = ValueNotifier<int>(0);
+    var cancel = false;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Generating folders'),
+          content: ValueListenableBuilder<int>(
+            valueListenable: progress,
+            builder: (_, done, __) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(value: total == 0 ? null : done / total),
+                const SizedBox(height: 12),
+                Text('$done of $total courses'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => cancel = true,
+              child: const Text('Stop'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await seedAllCourses(
+      _store,
+      onProgress: (done, _) => progress.value = done,
+      cancelled: () => cancel,
+    );
+    progress.dispose();
+    navigator.pop(); // close the progress dialog
+    await _load();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          cancel
+              ? 'Stopped — partial folders generated.'
+              : 'All folders generated.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final brand = PortalColors.brandBlue;
     return Scaffold(
       backgroundColor: PortalColors.pageBackground,
       appBar: AppBar(title: const Text('Course Folders')),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF047857),
+            minimumSize: const Size.fromHeight(48),
+          ),
+          onPressed: _generateAll,
+          icon: const Icon(Icons.auto_awesome_motion_outlined),
+          label: const Text('Generate all folders (all teachers)'),
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [

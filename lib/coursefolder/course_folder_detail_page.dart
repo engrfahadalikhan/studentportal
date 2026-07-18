@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../assessment/assessment_models.dart';
 import '../services/app_repository.dart';
 import '../ui/student_portal_shell.dart';
+import 'course_folder_defaults.dart';
 import 'course_folder_models.dart';
 import 'course_folder_section_page.dart';
 import 'course_folder_store.dart';
@@ -34,11 +35,26 @@ class CourseFolderDetailPage extends StatefulWidget {
 class _CourseFolderDetailPageState extends State<CourseFolderDetailPage> {
   Map<String, int> _counts = const {};
   bool _exporting = false;
+  bool _seeding = false;
 
   @override
   void initState() {
     super.initState();
-    _reload();
+    _seedThenReload();
+  }
+
+  /// First open of an empty course auto-creates its defaults (outline + the
+  /// 3 quizzes / assignment / midterm / final papers + Word solutions).
+  Future<void> _seedThenReload() async {
+    final count = await widget.store.countForCourse(widget.course.id);
+    if (count == 0) {
+      if (mounted) setState(() => _seeding = true);
+      try {
+        await seedCourseDefaults(widget.store, widget.course);
+      } catch (_) {}
+      if (mounted) setState(() => _seeding = false);
+    }
+    await _reload();
   }
 
   Future<void> _reload() async {
@@ -149,6 +165,34 @@ class _CourseFolderDetailPageState extends State<CourseFolderDetailPage> {
             ),
           ),
           const SizedBox(height: 16),
+          if (_seeding)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: PortalColors.softBlue,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Preparing default files (outline, quizzes, solutions)…',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: PortalColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (final section in courseSections)
             _SectionTile(
               section: section,
