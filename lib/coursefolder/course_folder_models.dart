@@ -2,6 +2,37 @@ import 'package:flutter/material.dart';
 
 import '../assessment/assessment_models.dart';
 
+/// Root folder name for a course's exported folder, in the user's convention:
+/// `<Session>_<Course_name>_<Instructor>_course folder`, e.g.
+/// `Sp26_Digital_logic_design_Fahad_ali_khan_course folder`.
+String courseFolderRootName(AssessmentCourse c) {
+  String tidy(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
+  String underscored(String s) {
+    final t = tidy(s).toLowerCase();
+    if (t.isEmpty) return '';
+    return (t[0].toUpperCase() + t.substring(1)).replaceAll(' ', '_');
+  }
+
+  final s = c.session.trim().toUpperCase();
+  final digits = RegExp(r'\d+').firstMatch(s)?.group(0) ?? '';
+  final session = s.startsWith('S')
+      ? 'Sp$digits'
+      : s.startsWith('F')
+      ? 'Fa$digits'
+      : s.startsWith('W')
+      ? 'Wi$digits'
+      : tidy(c.session);
+
+  final instructor = underscored(
+    tidy(c.instructor).replaceFirst(
+      RegExp(r'^(MR|MS|MRS|DR|ENGR|PROF)\.?\s+', caseSensitive: false),
+      '',
+    ),
+  );
+  final course = underscored(c.courseName);
+  return '${session}_${course}_${instructor}_course folder';
+}
+
 /// One sub-folder inside a section (e.g. the section's main files, its
 /// "Samples" best/average/worst, or its "Solutions"). [folderName] empty means
 /// the file sits directly in the section folder.

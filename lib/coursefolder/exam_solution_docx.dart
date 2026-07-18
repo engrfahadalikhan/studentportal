@@ -6,29 +6,38 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../assessment/assessment_models.dart';
 
-/// Fills the bundled AUST exam Word template — the SAME header as the course
-/// outline (both logos trimmed to equal size and aligned), an exam-info table
-/// and a blank body — for one paper (Quiz N / Assignment / Midterm / Final).
-/// [docType] labels it "Question Paper" or "Solution". The body is left blank
-/// so the teacher completes it in Word later.
+/// "S26" / "SP26" → "Spring 2026", "F26" → "Fall 2026" (fallback: as-is).
+String examTermLabel(String session) {
+  final s = session.trim().toUpperCase();
+  final digits = RegExp(r'\d+').firstMatch(s)?.group(0) ?? '';
+  final year = digits.length == 2 ? '20$digits' : digits;
+  if (s.startsWith('S')) return year.isEmpty ? 'Spring' : 'Spring $year';
+  if (s.startsWith('F')) return year.isEmpty ? 'Fall' : 'Fall $year';
+  if (s.startsWith('W')) return year.isEmpty ? 'Winter' : 'Winter $year';
+  return session.trim();
+}
+
+/// Fills the bundled AUST exam Word template — the same PDF-style header
+/// (logo | university one line + department + exam line | logo, ruled above
+/// and below), then the Class/Date · Subject/Instructor · Time/Marks info
+/// table and a blank body the teacher completes in Word later.
 Future<Uint8List> _buildExamDocx({
   required AssessmentCourse course,
-  required String title,
-  required String docType,
-  required String examTerm,
+  required String headline,
   String marks = '',
   String date = '',
+  String time = '',
 }) async {
   final data = await rootBundle.load('assets/exam_paper_template.docx');
   final archive = ZipDecoder().decodeBytes(data.buffer.asUint8List());
 
+  final semSection = '${course.semester}${course.section}'.trim();
   final tokens = <String, String>{
-    '{{TITLE}}': _esc(title),
-    '{{DOCTYPE}}': _esc(docType),
+    '{{HEADLINE}}': _esc(headline),
     '{{SUBJECT}}': _esc('${course.courseName} (${course.courseCode})'),
-    '{{CLASS}}': _esc('${course.program} ${course.section}'),
+    '{{CLASS}}': _esc('${course.program} $semSection'),
     '{{INSTRUCTOR}}': _esc(course.instructor),
-    '{{EXAMTERM}}': _esc(examTerm),
+    '{{TIME}}': _esc(time),
     '{{MARKS}}': _esc(marks),
     '{{DATE}}': _esc(date),
     '{{COURSE_REF}}': _esc('${course.courseCode} ${course.courseName}'),
@@ -49,6 +58,17 @@ Future<Uint8List> _buildExamDocx({
   return Uint8List.fromList(ZipEncoder().encode(out));
 }
 
+/// Header third line, PDF-style: "Mid-Term Examination - Spring 2026",
+/// "Quiz 1 - Spring 2026", … ([title] for per-number items, the section's
+/// [examTerm] label for midterm/final).
+String _headline(AssessmentCourse course, String title, String examTerm) {
+  final term = examTermLabel(course.session);
+  final head = (examTerm == 'Quiz' || examTerm == 'Assignment')
+      ? title
+      : examTerm;
+  return term.isEmpty ? head : '$head - $term';
+}
+
 /// The default editable **question paper** (Word) — teacher writes the
 /// questions in Word later.
 Future<Uint8List> buildExamPaperDocx({
@@ -59,9 +79,7 @@ Future<Uint8List> buildExamPaperDocx({
   String date = '',
 }) => _buildExamDocx(
   course: course,
-  title: title,
-  docType: 'Question Paper',
-  examTerm: examTerm,
+  headline: _headline(course, title, examTerm),
   marks: marks,
   date: date,
 );
@@ -75,9 +93,7 @@ Future<Uint8List> buildExamSolutionDocx({
   String date = '',
 }) => _buildExamDocx(
   course: course,
-  title: title,
-  docType: 'Solution',
-  examTerm: examTerm,
+  headline: '${_headline(course, title, examTerm)} (Solution)',
   marks: marks,
   date: date,
 );

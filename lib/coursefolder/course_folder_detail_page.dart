@@ -78,7 +78,7 @@ class _CourseFolderDetailPageState extends State<CourseFolderDetailPage> {
     try {
       final bytes = await widget.store.exportCourseZip(widget.course);
       final dir = await getTemporaryDirectory();
-      final safe = '${widget.course.courseCode} ${widget.course.courseName}'
+      final safe = courseFolderRootName(widget.course)
           .replaceAll(RegExp(r'[\\/:*?"<>|]+'), ' ')
           .trim();
       final path = '${dir.path}/$safe.zip';

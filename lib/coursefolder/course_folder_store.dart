@@ -220,9 +220,7 @@ class CourseFolderStore {
       byLoc.putIfAbsent('${f.sectionKey}|${f.bucketKey}', () => []).add(f);
     }
 
-    final safeCode = _safe(course.courseCode);
-    final safeName = _safe(course.courseName);
-    final rootName = '$safeName ($safeCode)'.trim();
+    final rootName = _safe(courseFolderRootName(course));
 
     final archive = Archive();
     final usedNames = <String>{};
