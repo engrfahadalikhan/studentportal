@@ -252,8 +252,9 @@ class CourseFolderStore {
         }
       }
       if (!sectionHasFile) {
-        // Keep the empty section folder visible in the zip.
-        archive.addFile(ArchiveFile('$sectionPath/.keep', 0, <int>[]));
+        // Keep the empty section folder visible in the zip as a real empty
+        // directory entry (no placeholder .keep file).
+        archive.addFile(ArchiveFile.directory('$sectionPath/'));
       }
     }
 
