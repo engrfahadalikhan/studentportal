@@ -1,11 +1,17 @@
 plugins {
     id("com.android.application")
-    // START: FlutterFire Configuration
-    id("com.google.gms.google-services")
-    // END: FlutterFire Configuration
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// The standalone "Course Folder Application" build (COURSE_FOLDER_APP=1) is a
+// separate, offline app: different applicationId + label, and it does NOT use
+// Firebase — so the google-services plugin (which would fail validating the new
+// id against google-services.json) is only applied for the main portal build.
+val cfApp = System.getenv("COURSE_FOLDER_APP") == "1"
+if (!cfApp) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {
@@ -26,8 +32,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.fahad1"
+        // Portal app keeps its id; the Course Folder app installs alongside it.
+        applicationId = if (cfApp) "com.example.coursefolder" else "com.example.fahad1"
+        // App name shown in the launcher (see AndroidManifest android:label).
+        manifestPlaceholders["appLabel"] =
+            if (cfApp) "Course Folder Application" else "AUST Student Portal"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // minSdk 23 (Android 6): wider device support AND it makes the build
