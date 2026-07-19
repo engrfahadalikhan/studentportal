@@ -524,15 +524,6 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Huge system font scales wreck this dense form; cap the scaling so the
-    // layout stays intact on accessibility-large displays.
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.1,
-      child: _buildScaled(context),
-    );
-  }
-
-  Widget _buildScaled(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 1100;

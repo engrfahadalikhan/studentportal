@@ -140,7 +140,10 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
   Future<void> _generatePaper(String item) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PaperGeneratorScreen(
+        builder: (_) => Scaffold(
+          backgroundColor: PortalColors.pageBackground,
+          appBar: AppBar(title: Text('Generate $item')),
+          body: PaperGeneratorScreen(
           repository: widget.repository,
           teacher: widget.teacher,
           initialCourseId: widget.course.id,
@@ -195,6 +198,7 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
               );
             }
           },
+          ),
         ),
       ),
     );
