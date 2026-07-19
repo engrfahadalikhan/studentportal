@@ -20,7 +20,7 @@ void main() {
 }
 
 /// After this moment the app locks itself.
-final DateTime _kLockAfter = DateTime(2026, 9, 1, 23, 59, 59);
+final DateTime _kLockAfter = DateTime(2026, 9, 15, 23, 59, 59);
 const String _kUnlockPassword = 'pdfpakistan123#';
 
 const Color _green = Color(0xFF047857);
@@ -102,7 +102,7 @@ class _LockGateState extends State<_LockGate> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'This application expired on 1 September 2026.',
+                'The free APIs have been locked. Please contact the admin.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.black54),
               ),
