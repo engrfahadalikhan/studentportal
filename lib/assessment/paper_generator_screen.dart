@@ -20,6 +20,7 @@ class PaperGeneratorScreen extends StatefulWidget {
     this.initialCourseId,
     this.assessmentType = AssessmentType.examPaper,
     this.onSaveToFolder,
+    this.initialQuestions,
   });
 
   final AppRepository repository;
@@ -31,12 +32,16 @@ class PaperGeneratorScreen extends StatefulWidget {
   /// Drives the saved type, default title, and instruction text.
   final AssessmentType assessmentType;
 
-  /// When set (Course Folders launches it this way), the generated PDF can be
-  /// saved straight into a course-folder section — a "Save to course folder"
-  /// button appears beside Share/Download. Given the built PDF bytes and a
-  /// suggested filename.
-  final Future<void> Function(Uint8List pdf, String suggestedName)?
+  /// When set (Course Folders launches it this way), a "Save to course folder"
+  /// button appears; the caller receives the current questions so it can build
+  /// the paper AND its solution as editable Word docs. Folder mode also hides
+  /// the QR / possible-answers UI.
+  final Future<void> Function(List<PaperQuestionData> questions)?
   onSaveToFolder;
+
+  /// Preloads the question editor (Course Folders passes a paper's saved
+  /// questions so it opens editable, not blank).
+  final List<PaperQuestionData>? initialQuestions;
 
   @override
   State<PaperGeneratorScreen> createState() => _PaperGeneratorScreenState();
@@ -65,17 +70,53 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
     _syncQuestionCount(_questionCount);
     final courses = widget.repository.coursesForTeacher(widget.teacher);
     final initialCourseId = widget.initialCourseId;
+    var matched = false;
     if (initialCourseId != null) {
       final match = courses.where((c) => c.id == initialCourseId).toList();
       if (match.isNotEmpty) {
         _selectedCourses.add(match.first);
         _refreshCourseDerivedFields();
-        return;
+        matched = true;
       }
     }
-    if (courses.isNotEmpty) {
+    if (!matched && courses.isNotEmpty) {
       _selectedCourses.add(courses.first);
       _refreshCourseDerivedFields();
+    }
+    _preloadQuestions();
+  }
+
+  /// Seeds the editor from [widget.initialQuestions] so a saved paper opens
+  /// editable (Course Folders passes its stored questions).
+  void _preloadQuestions() {
+    final qs = widget.initialQuestions;
+    if (qs == null || qs.isEmpty) return;
+    final list = qs.take(50).toList();
+    _questionCount = list.length;
+    _syncQuestionCount(list.length);
+    for (var i = 0; i < list.length; i++) {
+      final q = list[i];
+      final c = _questionControllers[i];
+      c.numberController.text = q.number.trim().isEmpty ? '${i + 1}' : q.number;
+      c.textController.text = q.text;
+      c.marksController.text = q.marks;
+      c.cloController.text = q.clo;
+      c.ploController.text = q.plo;
+      c.timeController.text = q.timeMinutes > 0 ? '${q.timeMinutes}' : '';
+      if (q.subparts.isNotEmpty) {
+        c.hasSubparts = true;
+        c.syncSubpartCount(q.subparts.length);
+        for (var s = 0; s < q.subparts.length; s++) {
+          c.subparts[s].textController.text = q.subparts[s].text;
+          c.subparts[s].marksController.text = q.subparts[s].marks;
+        }
+      }
+      if (q.options.isNotEmpty) {
+        c.syncOptionsCount(q.options.length);
+        for (var j = 0; j < q.options.length; j++) {
+          c.optionControllers[j].text = q.options[j];
+        }
+      }
     }
   }
 
@@ -797,15 +838,16 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
 
   Future<void> _saveToFolder() async {
     final cb = widget.onSaveToFolder;
-    if (cb == null || _generatedPdf == null) return;
-    await cb(
-      _generatedPdf!,
-      '${_buildExportFileName(isDraft: _generatedPdfIsDraft)}.pdf',
-    );
+    if (cb == null) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    await cb(_buildPaperData().questions);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Saved into the course folder.')),
+        const SnackBar(
+          content: Text('Saved into the course folder (paper + solution).'),
+        ),
       );
+      Navigator.of(context).pop();
     }
   }
 
@@ -828,9 +870,9 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
             : SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _generatedPdf == null ? null : _saveToFolder,
+                  onPressed: _saveToFolder,
                   icon: const Icon(Icons.create_new_folder_outlined),
-                  label: const Text('Save to course folder'),
+                  label: const Text('Save paper + solution to folder'),
                 ),
               );
 

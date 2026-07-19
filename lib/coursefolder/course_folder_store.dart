@@ -26,6 +26,47 @@ class CourseFolderStore {
 
   Future<File> _indexFile() async => File('${(await _root()).path}/$_indexName');
 
+  // -------- persisted questions (for editable papers) ----------------------
+  static const _questionsName = 'questions.json';
+  Future<File> _questionsFile() async =>
+      File('${(await _root()).path}/$_questionsName');
+
+  String _qKey(String courseId, String sectionKey, String item) =>
+      '$courseId|$sectionKey|${item.trim().toLowerCase()}';
+
+  Future<Map<String, dynamic>> _loadQuestionsMap() async {
+    final file = await _questionsFile();
+    if (!await file.exists()) return {};
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// The saved question list (as JSON maps) for a paper item, or empty.
+  Future<List<dynamic>> loadQuestions(
+    String courseId,
+    String sectionKey,
+    String item,
+  ) async {
+    final map = await _loadQuestionsMap();
+    final v = map[_qKey(courseId, sectionKey, item)];
+    return v is List ? v : const [];
+  }
+
+  Future<void> saveQuestions(
+    String courseId,
+    String sectionKey,
+    String item,
+    List<dynamic> questionsJson,
+  ) async {
+    final map = await _loadQuestionsMap();
+    map[_qKey(courseId, sectionKey, item)] = questionsJson;
+    await (await _questionsFile()).writeAsString(jsonEncode(map));
+  }
+
   Map<String, List<CourseFolderFile>>? _cache;
 
   Future<Map<String, List<CourseFolderFile>>> _load() async {

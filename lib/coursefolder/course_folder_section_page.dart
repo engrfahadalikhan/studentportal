@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cunning_document_scanner/cunning_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -6,12 +8,14 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../assessment/assessment_models.dart';
+import '../assessment/paper_generator_models.dart';
 import '../assessment/paper_generator_screen.dart';
 import '../services/app_repository.dart';
 import '../ui/student_portal_shell.dart';
 import 'course_folder_defaults.dart';
 import 'course_folder_models.dart';
 import 'course_folder_store.dart';
+import 'paper_questions.dart';
 import 'course_outline_form_page.dart';
 import 'exam_solution_docx.dart';
 
@@ -138,71 +142,86 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
   /// generated PDF is saved under [item]; a matching Word solution is created
   /// alongside in the section's solution bucket.
   Future<void> _generatePaper(String item) async {
+    // Preload any previously-saved questions so it opens editable.
+    final saved = await widget.store.loadQuestions(
+      widget.course.id,
+      widget.section.key,
+      item,
+    );
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           backgroundColor: PortalColors.pageBackground,
-          appBar: AppBar(title: Text('Generate $item')),
+          appBar: AppBar(title: Text('Edit $item')),
           body: PaperGeneratorScreen(
-          repository: widget.repository,
-          teacher: widget.teacher,
-          initialCourseId: widget.course.id,
-          assessmentType:
-              widget.section.assessmentType ?? AssessmentType.examPaper,
-          onAssessmentCreated: (_) {},
-          onSaveToFolder: (pdf, _) async {
-            // Replace any existing paper with this name (default Word or an
-            // earlier generated PDF) — regenerating IS the edit.
-            final priors = await widget.store.filesFor(
-              widget.course.id,
-              widget.section.key,
-              bucketKey: 'main',
-            );
-            for (final f in priors) {
-              if (f.name.trim().toLowerCase() == item.toLowerCase()) {
-                await widget.store.delete(f);
-              }
-            }
-            await widget.store.addBytes(
-              courseId: widget.course.id,
-              sectionKey: widget.section.key,
-              bucketKey: 'main',
-              name: item,
-              ext: 'pdf',
-              bytes: pdf,
-              kind: 'generated',
-            );
-            // Auto-create the Word solution next to the paper (if not there).
-            final sol = solutionName(item);
-            final existing = await widget.store.filesFor(
-              widget.course.id,
-              widget.section.key,
-              bucketKey: 'solution',
-            );
-            if (!existing.any(
-              (f) => f.name.trim().toLowerCase() == sol.toLowerCase(),
-            )) {
-              final bytes = await buildExamSolutionDocx(
-                course: widget.course,
-                title: item,
-                examTerm: widget.section.examLabel,
-              );
-              await widget.store.addBytes(
-                courseId: widget.course.id,
-                sectionKey: widget.section.key,
-                bucketKey: 'solution',
-                name: sol,
-                ext: 'docx',
-                bytes: bytes,
-                kind: 'generated',
-              );
-            }
-          },
+            repository: widget.repository,
+            teacher: widget.teacher,
+            initialCourseId: widget.course.id,
+            assessmentType:
+                widget.section.assessmentType ?? AssessmentType.examPaper,
+            onAssessmentCreated: (_) {},
+            initialQuestions: questionsFromJson(saved),
+            onSaveToFolder: (questions) =>
+                _savePaperAndSolution(item, questions),
           ),
         ),
       ),
     );
     await _reload();
+  }
+
+  /// Writes the paper (Word, with the questions) AND its solution (Word, same
+  /// questions + blank answer space), replacing any earlier versions, and
+  /// persists the questions so the item stays editable.
+  Future<void> _savePaperAndSolution(
+    String item,
+    List<PaperQuestionData> questions,
+  ) async {
+    Future<void> replace(String bucket, String name, Uint8List bytes) async {
+      final priors = await widget.store.filesFor(
+        widget.course.id,
+        widget.section.key,
+        bucketKey: bucket,
+      );
+      for (final f in priors) {
+        if (f.name.trim().toLowerCase() == name.toLowerCase()) {
+          await widget.store.delete(f);
+        }
+      }
+      await widget.store.addBytes(
+        courseId: widget.course.id,
+        sectionKey: widget.section.key,
+        bucketKey: bucket,
+        name: name,
+        ext: 'docx',
+        bytes: bytes,
+        kind: 'generated',
+      );
+    }
+
+    final paper = await buildExamPaperDocx(
+      course: widget.course,
+      title: item,
+      examTerm: widget.section.examLabel,
+      questions: questions,
+    );
+    await replace('main', item, paper);
+
+    final solution = await buildExamSolutionDocx(
+      course: widget.course,
+      title: item,
+      examTerm: widget.section.examLabel,
+      questions: questions,
+    );
+    await replace('solution', solutionName(item), solution);
+
+    await widget.store.saveQuestions(
+      widget.course.id,
+      widget.section.key,
+      item,
+      questionsToJson(questions),
+    );
   }
 
   /// Generate a blank Word solution for a numbered item (solution bucket).
@@ -595,6 +614,12 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
                     onShare: _share,
                     onRename: _rename,
                     onDelete: _delete,
+                    // "Edit questions" only on the paper files (Quiz/Assignment/
+                    // Midterm/Final papers) — opens the editor, then rewrites
+                    // both the paper and its solution.
+                    onEdit: (section.paperSection && bucket.key == 'main')
+                        ? (f) => _generatePaper(f.name)
+                        : null,
                   ),
               ],
             ),
@@ -613,6 +638,7 @@ class _BucketBlock extends StatelessWidget {
     required this.onShare,
     required this.onRename,
     required this.onDelete,
+    this.onEdit,
   });
 
   final CourseBucket bucket;
@@ -624,6 +650,7 @@ class _BucketBlock extends StatelessWidget {
   final void Function(CourseFolderFile) onShare;
   final void Function(CourseFolderFile) onRename;
   final void Function(CourseFolderFile) onDelete;
+  final void Function(CourseFolderFile)? onEdit;
 
   IconData _iconFor(CourseFolderFile f) {
     switch (f.ext) {
@@ -707,10 +734,12 @@ class _BucketBlock extends StatelessWidget {
                     fontSize: 11.5,
                   ),
                 ),
-                onTap: () => onOpen(f),
+                onTap: () => onEdit != null ? onEdit!(f) : onOpen(f),
                 trailing: PopupMenuButton<String>(
                   onSelected: (v) {
                     switch (v) {
+                      case 'edit':
+                        onEdit?.call(f);
                       case 'open':
                         onOpen(f);
                       case 'share':
@@ -721,11 +750,16 @@ class _BucketBlock extends StatelessWidget {
                         onDelete(f);
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'open', child: Text('Open')),
-                    PopupMenuItem(value: 'share', child: Text('Share')),
-                    PopupMenuItem(value: 'rename', child: Text('Rename')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (_) => [
+                    if (onEdit != null)
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Edit questions'),
+                      ),
+                    const PopupMenuItem(value: 'open', child: Text('Open')),
+                    const PopupMenuItem(value: 'share', child: Text('Share')),
+                    const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ),
