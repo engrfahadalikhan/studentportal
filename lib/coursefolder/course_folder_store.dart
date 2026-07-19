@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../assessment/assessment_models.dart';
@@ -258,6 +258,67 @@ class CourseFolderStore {
 
     final encoded = ZipEncoder().encode(archive);
     return Uint8List.fromList(encoded);
+  }
+
+  /// Streams EVERY course's folder tree into one ZIP file on disk (memory-safe
+  /// for hundreds of courses — files are read one at a time, never the whole
+  /// archive in RAM). Same per-course tree as [exportCourseZip].
+  Future<void> exportAllCoursesZip({
+    required String zipPath,
+    required List<AssessmentCourse> courses,
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final encoder = ZipFileEncoder();
+    encoder.create(zipPath);
+    try {
+      for (var i = 0; i < courses.length; i++) {
+        if (cancelled?.call() ?? false) break;
+        await _addCourseToEncoder(encoder, courses[i]);
+        onProgress?.call(i + 1, courses.length);
+        await Future<void>.delayed(Duration.zero);
+      }
+    } finally {
+      await encoder.close();
+    }
+  }
+
+  Future<void> _addCourseToEncoder(
+    ZipFileEncoder encoder,
+    AssessmentCourse course,
+  ) async {
+    final files = await filesForCourse(course.id);
+    final byLoc = <String, List<CourseFolderFile>>{};
+    for (final f in files) {
+      byLoc.putIfAbsent('${f.sectionKey}|${f.bucketKey}', () => []).add(f);
+    }
+    final rootName = _safe(courseFolderRootName(course));
+    final usedNames = <String>{};
+    for (final section in courseSections) {
+      final sectionPath = '$rootName/${section.folderName}';
+      var sectionHasFile = false;
+      for (final bucket in section.buckets) {
+        final bucketPath = bucket.folderName.isEmpty
+            ? sectionPath
+            : '$sectionPath/${bucket.folderName}';
+        for (final f in byLoc['${section.key}|${bucket.key}'] ?? const []) {
+          final phys = await physicalFile(f);
+          if (!await phys.exists()) continue;
+          var entry = '$bucketPath/${_safe(f.name)}.${f.ext}';
+          var n = 2;
+          while (usedNames.contains(entry)) {
+            entry = '$bucketPath/${_safe(f.name)} ($n).${f.ext}';
+            n++;
+          }
+          usedNames.add(entry);
+          await encoder.addFile(phys, entry);
+          sectionHasFile = true;
+        }
+      }
+      if (!sectionHasFile) {
+        encoder.addArchiveFile(ArchiveFile.directory('$sectionPath/'));
+      }
+    }
   }
 
   static String _safe(String s) =>

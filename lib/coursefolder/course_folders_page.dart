@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../assessment/assessment_models.dart';
 import '../services/app_repository.dart';
@@ -80,9 +84,11 @@ class _CourseFoldersPageState extends State<CourseFoldersPage> {
         content: Text(
           'This builds the default files (course outline, 3 quizzes, '
           'assignment, midterm, final term — each with a Word solution) for '
-          'ALL $total courses of every teacher.\n\n'
-          'It can take several minutes and use a lot of storage. Already-made '
-          'files are kept. You can stop midway.',
+          'ALL $total courses of every teacher, then prepares ONE combined '
+          'ZIP to send — just like exporting a single folder.\n\n'
+          'It can take several minutes, use a lot of storage, and the '
+          'combined ZIP can be very large. Already-made files are kept. '
+          'You can stop midway.',
         ),
         actions: [
           TextButton(
@@ -143,10 +149,81 @@ class _CourseFoldersPageState extends State<CourseFoldersPage> {
         content: Text(
           cancel
               ? 'Stopped — partial folders generated.'
-              : 'All folders generated.',
+              : 'All folders generated — preparing the ZIP…',
         ),
       ),
     );
+    if (cancel || !mounted) return;
+    await _exportAllZip();
+  }
+
+  /// Streams every course folder into ONE zip (with progress) and opens the
+  /// share sheet — the same send flow as a single folder's export.
+  Future<void> _exportAllZip() async {
+    final courses = allDistinctCourses();
+    final total = courses.length;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final progress = ValueNotifier<int>(0);
+    var cancel = false;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Preparing ZIP'),
+          content: ValueListenableBuilder<int>(
+            valueListenable: progress,
+            builder: (_, done, __) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(value: total == 0 ? null : done / total),
+                const SizedBox(height: 12),
+                Text('$done of $total course folders zipped'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => cancel = true,
+              child: const Text('Stop'),
+            ),
+          ],
+        ),
+      ),
+    );
+    try {
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/All course folders.zip';
+      await _store.exportAllCoursesZip(
+        zipPath: path,
+        courses: courses,
+        onProgress: (done, _) => progress.value = done,
+        cancelled: () => cancel,
+      );
+      progress.dispose();
+      navigator.pop(); // close the zip progress dialog
+      if (cancel) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Stopped — ZIP not sent.')),
+        );
+        return;
+      }
+      final sizeMb = (await File(path).length()) / (1024 * 1024);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('ZIP ready (${sizeMb.toStringAsFixed(0)} MB) — '
+              'choose where to send it.'),
+        ),
+      );
+      await Share.shareXFiles([
+        XFile(path, mimeType: 'application/zip'),
+      ], subject: 'AUST course folders (all teachers)');
+    } catch (e) {
+      navigator.pop();
+      messenger.showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
   }
 
   @override
