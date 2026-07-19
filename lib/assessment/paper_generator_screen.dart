@@ -518,8 +518,21 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
     }
   }
 
+  /// Launched from Course Folders (save-into-folder flow): plain paper
+  /// documents only — no QR assessment, no possible-answers marking.
+  bool get _folderMode => widget.onSaveToFolder != null;
+
   @override
   Widget build(BuildContext context) {
+    // Huge system font scales wreck this dense form; cap the scaling so the
+    // layout stays intact on accessibility-large displays.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.1,
+      child: _buildScaled(context),
+    );
+  }
+
+  Widget _buildScaled(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 1100;
@@ -737,8 +750,12 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
             _buildActionButtons(),
             const SizedBox(height: 12),
             _buildPdfActionButtons(),
-            const SizedBox(height: 14),
-            _buildSaveAssessmentButton(),
+            // Course-folder flow builds paper documents only — no QR
+            // assessment to publish.
+            if (!_folderMode) ...[
+              const SizedBox(height: 14),
+              _buildSaveAssessmentButton(),
+            ],
           ],
         ),
       ),
@@ -1139,8 +1156,12 @@ class _PaperGeneratorScreenState extends State<PaperGeneratorScreen> {
               label: Text(question.hasSubparts ? 'Sub parts: On' : 'Sub parts'),
             ),
           ),
-          const SizedBox(height: 12),
-          _buildOptionsEditor(question),
+          // Possible-answers marking only matters for QR quizzes — hidden in
+          // the course-folder (paper document) flow.
+          if (!_folderMode) ...[
+            const SizedBox(height: 12),
+            _buildOptionsEditor(question),
+          ],
           if (question.hasSubparts) ...[
             const SizedBox(height: 10),
             Row(

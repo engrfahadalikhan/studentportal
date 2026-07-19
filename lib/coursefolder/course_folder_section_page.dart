@@ -148,6 +148,18 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
               widget.section.assessmentType ?? AssessmentType.examPaper,
           onAssessmentCreated: (_) {},
           onSaveToFolder: (pdf, _) async {
+            // Replace any existing paper with this name (default Word or an
+            // earlier generated PDF) — regenerating IS the edit.
+            final priors = await widget.store.filesFor(
+              widget.course.id,
+              widget.section.key,
+              bucketKey: 'main',
+            );
+            for (final f in priors) {
+              if (f.name.trim().toLowerCase() == item.toLowerCase()) {
+                await widget.store.delete(f);
+              }
+            }
             await widget.store.addBytes(
               courseId: widget.course.id,
               sectionKey: widget.section.key,
@@ -190,6 +202,7 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
   }
 
   /// Generate a blank Word solution for a numbered item (solution bucket).
+  /// Replaces an existing solution of the same name (regenerate = edit).
   Future<void> _generateSolution(String item) async {
     setState(() => _busy = true);
     try {
@@ -198,6 +211,17 @@ class _CourseFolderSectionPageState extends State<CourseFolderSectionPage> {
         title: item,
         examTerm: widget.section.examLabel,
       );
+      final sol = solutionName(item);
+      final priors = await widget.store.filesFor(
+        widget.course.id,
+        widget.section.key,
+        bucketKey: 'solution',
+      );
+      for (final f in priors) {
+        if (f.name.trim().toLowerCase() == sol.toLowerCase()) {
+          await widget.store.delete(f);
+        }
+      }
       await widget.store.addBytes(
         courseId: widget.course.id,
         sectionKey: widget.section.key,
