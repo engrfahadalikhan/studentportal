@@ -37,6 +37,9 @@ android {
         // App name shown in the launcher (see AndroidManifest android:label).
         manifestPlaceholders["appLabel"] =
             if (cfApp) "Course Folder Application" else "AUST Student Portal"
+        // Launcher icon: the Course Folder app uses the green folder icon.
+        manifestPlaceholders["appIcon"] =
+            if (cfApp) "@mipmap/ic_launcher_cf" else "@mipmap/ic_launcher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // minSdk 23 (Android 6): wider device support AND it makes the build

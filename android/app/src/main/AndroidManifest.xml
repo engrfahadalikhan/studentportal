@@ -6,7 +6,7 @@
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="${appIcon}"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
