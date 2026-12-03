@@ -26,6 +26,19 @@ extension FypPhaseX on FypPhase {
         return 'Final Year Project III';
     }
   }
+
+  String get semesterLabel {
+    switch (this) {
+      case FypPhase.fyp1:
+        return 'Semester 6';
+      case FypPhase.fyp2:
+        return 'Semester 7';
+      case FypPhase.fyp3:
+        return 'Semester 8';
+    }
+  }
+
+  String get marksLabel => '$label ($semesterLabel)';
 }
 
 enum FypProgram { bscs, bsse }
@@ -327,7 +340,7 @@ class FypProposal {
 // Forms #8 + #11: Evaluation (Proposal / SRS) — shared rubric model
 // ============================================================================
 
-enum FypEvaluationKind { proposal, srs }
+enum FypEvaluationKind { proposal, srs, total }
 
 extension FypEvaluationKindX on FypEvaluationKind {
   String get label {
@@ -336,11 +349,27 @@ extension FypEvaluationKindX on FypEvaluationKind {
         return 'Proposal';
       case FypEvaluationKind.srs:
         return 'SRS';
+      case FypEvaluationKind.total:
+        return 'Total';
     }
   }
 }
 
-/// Each rubric dimension is scored 1–5.
+/// Examiner's final presentation decision for this evaluation.
+enum FypPresentationDecision { completed, repeatRequired }
+
+extension FypPresentationDecisionX on FypPresentationDecision {
+  String get label {
+    switch (this) {
+      case FypPresentationDecision.completed:
+        return 'Presentation completed';
+      case FypPresentationDecision.repeatRequired:
+        return 'Re-presentation required';
+    }
+  }
+}
+
+/// Each rubric dimension is scored from 1 up to its own maxMarks value.
 class FypRubricRow {
   const FypRubricRow({
     required this.label,
@@ -350,7 +379,7 @@ class FypRubricRow {
 
   final String label;
   final int maxMarks;
-  final int score; // 1..5 inclusive once filled
+  final int score; // 0 while empty, otherwise 0..maxMarks
 
   FypRubricRow copyWith({int? score}) {
     return FypRubricRow(
@@ -365,29 +394,72 @@ class FypEvaluation {
   const FypEvaluation({
     required this.id,
     required this.kind,
+    this.groupId = '',
     required this.term,
     required this.projectTitle,
     required this.supervisorName,
     required this.examinerName,
     required this.members,
     required this.rubric,
+    this.remarks = '',
+    this.presentationDecision = FypPresentationDecision.completed,
     required this.submittedAt,
   });
 
   final String id;
   final FypEvaluationKind kind;
+  final String groupId;
   final String term;
   final String projectTitle;
   final String supervisorName;
   final String examinerName;
   final List<FypMember> members;
   final List<FypRubricRow> rubric;
+  final String remarks;
+  final FypPresentationDecision presentationDecision;
   final DateTime submittedAt;
 
-  int get marksObtained =>
-      rubric.fold<int>(0, (sum, row) => sum + row.score);
+  int get marksObtained => rubric.fold<int>(0, (sum, row) => sum + row.score);
 
   int get marksMax => rubric.fold<int>(0, (sum, row) => sum + row.maxMarks);
+}
+
+/// True once any Total (final) mark has been entered for a group. A Total is
+/// the examiner's single out-of-100 verdict; the moment one exists it becomes
+/// the final result and overrides the rubric-based Proposal/SRS marks.
+bool hasFinalTotal(Iterable<FypEvaluation> evaluations) =>
+    evaluations.any((e) => e.kind == FypEvaluationKind.total);
+
+/// The marks that count toward a group's final result: Total marks when any
+/// have been entered (they override Proposal/SRS), otherwise every evaluation.
+List<FypEvaluation> finalEvaluations(Iterable<FypEvaluation> evaluations) {
+  final all = evaluations.toList(growable: false);
+  final totals = all
+      .where((e) => e.kind == FypEvaluationKind.total)
+      .toList(growable: false);
+  return totals.isNotEmpty ? totals : all;
+}
+
+/// A group's aggregate final result: average marks and percent across the
+/// examiners whose marks count (Totals when present, otherwise all). Totals
+/// are all out of 100, so [marks] reads as "/100" whenever a Total overrides.
+/// Returns null when nothing countable has been recorded yet.
+({double marks, double percent, bool fromTotal})? finalResult(
+  Iterable<FypEvaluation> evaluations,
+) {
+  final overriding = hasFinalTotal(evaluations);
+  final scored = finalEvaluations(
+    evaluations,
+  ).where((e) => e.marksMax > 0).toList(growable: false);
+  if (scored.isEmpty) return null;
+  final percent =
+      scored.fold<double>(0, (sum, e) => sum + e.marksObtained / e.marksMax) /
+      scored.length *
+      100;
+  final avgMarks =
+      scored.map((e) => e.marksObtained).reduce((a, b) => a + b) /
+      scored.length;
+  return (marks: avgMarks, percent: percent, fromTotal: overriding);
 }
 
 /// Default rubric rows for Proposal Evaluation (Form #8).
@@ -399,14 +471,20 @@ List<FypRubricRow> defaultProposalRubric() {
     FypRubricRow(label: 'Subject Knowledge', maxMarks: 5),
     FypRubricRow(label: 'Scope', maxMarks: 10),
     FypRubricRow(label: 'Modules and Functionalities', maxMarks: 5),
-    FypRubricRow(label: 'Organization and Content of Presentation', maxMarks: 5),
     FypRubricRow(
-        label: 'Technical Implementation (knowledge of required tools)',
-        maxMarks: 5),
+      label: 'Organization and Content of Presentation',
+      maxMarks: 5,
+    ),
+    FypRubricRow(
+      label: 'Technical Implementation (knowledge of required tools)',
+      maxMarks: 5,
+    ),
     FypRubricRow(label: 'Project Overview, Methodology', maxMarks: 5),
     FypRubricRow(label: 'Presentation skills', maxMarks: 5),
     FypRubricRow(
-        label: 'Problem solving skills (Questions and Answers)', maxMarks: 5),
+      label: 'Problem solving skills (Questions and Answers)',
+      maxMarks: 5,
+    ),
   ];
 }
 
@@ -422,7 +500,9 @@ List<FypRubricRow> defaultSrsRubric() {
     FypRubricRow(label: 'UML Diagrams', maxMarks: 5),
     FypRubricRow(label: 'Presentation skills', maxMarks: 5),
     FypRubricRow(
-        label: 'Problem solving skills (Questions and Answers)', maxMarks: 5),
+      label: 'Problem solving skills (Questions and Answers)',
+      maxMarks: 5,
+    ),
   ];
 }
 
@@ -529,32 +609,29 @@ class FypSrs {
   final DateTime submittedAt;
 
   List<FypSrsSection> get sections => [
-        FypSrsSection(
-          heading: '1. Overall Product Description',
-          body: overallDescription,
-        ),
-        FypSrsSection(
-          heading: '2. External Interface Requirements',
-          body: externalInterfaces,
-        ),
-        FypSrsSection(
-          heading: '3. Functional Requirements',
-          body: functionalRequirements,
-        ),
-        FypSrsSection(
-          heading: '4. Non-Functional Requirements',
-          body: nonFunctionalRequirements,
-        ),
-        FypSrsSection(
-          heading: '5. Interface Requirements',
-          body: interfaceRequirements,
-        ),
-        FypSrsSection(heading: '6. Use Cases', body: useCases),
-        FypSrsSection(
-          heading: '7. UML Diagrams (notes)',
-          body: umlDiagramsNotes,
-        ),
-      ];
+    FypSrsSection(
+      heading: '1. Overall Product Description',
+      body: overallDescription,
+    ),
+    FypSrsSection(
+      heading: '2. External Interface Requirements',
+      body: externalInterfaces,
+    ),
+    FypSrsSection(
+      heading: '3. Functional Requirements',
+      body: functionalRequirements,
+    ),
+    FypSrsSection(
+      heading: '4. Non-Functional Requirements',
+      body: nonFunctionalRequirements,
+    ),
+    FypSrsSection(
+      heading: '5. Interface Requirements',
+      body: interfaceRequirements,
+    ),
+    FypSrsSection(heading: '6. Use Cases', body: useCases),
+    FypSrsSection(heading: '7. UML Diagrams (notes)', body: umlDiagramsNotes),
+  ];
 }
 
 // ============================================================================

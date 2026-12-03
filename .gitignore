@@ -11,6 +11,7 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+.claude/
 
 # IntelliJ related
 *.iml
@@ -47,3 +48,9 @@ app.*.map.json
 # Local emulator/debug captures
 emulator-*.png
 window.xml
+
+# Local server credentials
+hostinger_api/**/config.php
+
+# Build-time secrets (admin password): flutter build apk --dart-define-from-file=secrets.json
+secrets.json
