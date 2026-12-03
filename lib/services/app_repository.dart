@@ -18,6 +18,7 @@ import '../ui/shared_widgets.dart';
 import 'cloud_sync_service.dart';
 import 'device_binding_service.dart';
 import 'local_student_enrollment_store.dart';
+import 'admin_password.dart';
 import 'login_store.dart';
 import 'seating_plan_service.dart';
 import 'student_directory_service.dart';
@@ -264,10 +265,8 @@ class AppRepository extends ChangeNotifier {
     );
 
     if (role == AppRole.admin) {
-      final expected =
-          LoginStore.instance.passwordOverride('admin') ?? 'pdfpakistan123#';
       if (normalizedUsername.toLowerCase() != 'admin' ||
-          normalizedPassword != expected) {
+          !isAdminPassword(normalizedPassword)) {
         throw const PortalAuthException('Admin username or password is wrong.');
       }
       _currentSession = PortalSession.admin();

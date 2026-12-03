@@ -8,6 +8,7 @@ import '../assessment/registration_course_data.dart' as registration;
 import '../data/local_student_enrollments.dart';
 import '../models/student_record.dart';
 import '../services/cloud_sync_service.dart';
+import '../services/admin_password.dart';
 import '../services/login_store.dart';
 import '../ui/student_portal_shell.dart';
 import 'fyp_group_models.dart';
@@ -358,10 +359,7 @@ class FypTeacherGroupsTab extends StatelessWidget {
                   setLocal(() => err = 'Select at least one coordinator.');
                   return;
                 }
-                final expected =
-                    LoginStore.instance.passwordOverride('admin') ??
-                    'pdfpakistan123#';
-                if (passCtrl.text.trim() != expected) {
+                if (!isAdminPassword(passCtrl.text.trim())) {
                   setLocal(() => err = 'Admin password is wrong.');
                   return;
                 }

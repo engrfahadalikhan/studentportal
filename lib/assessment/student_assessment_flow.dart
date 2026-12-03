@@ -10,7 +10,7 @@ import '../models/student_record.dart';
 import '../data/local_student_enrollments.dart';
 import '../services/app_repository.dart';
 import '../services/local_exam_client.dart';
-import '../services/login_store.dart';
+import '../services/admin_password.dart';
 import 'registration_course_data.dart' as registration;
 import '../ui/student_portal_shell.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -599,10 +599,7 @@ class _StudentAssessmentFlowState extends State<StudentAssessmentFlow> {
             ),
             FilledButton(
               onPressed: () {
-                final adminPass =
-                    LoginStore.instance.passwordOverride('admin') ??
-                    'pdfpakistan123#';
-                if (passCtrl.text.trim() != adminPass) {
+                if (!isAdminPassword(passCtrl.text.trim())) {
                   setLocal(() => err = 'Admin password is wrong.');
                   return;
                 }

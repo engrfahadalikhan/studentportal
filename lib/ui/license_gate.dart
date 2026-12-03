@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../services/login_store.dart';
+import '../services/admin_password.dart';
 
 /// Licensed usage window. The app runs normally between these dates; outside
 /// the window it locks and only the admin password unlocks it (per session).
 final DateTime kLicenseStart = DateTime(2026, 6, 20);
 final DateTime kLicenseEnd = DateTime(2026, 8, 1, 23, 59, 59);
 
-/// The default admin password that unlocks an expired/locked app. If the admin
-/// changed their password (LoginStore override) that new one also works.
-const String _kAdminPassword = 'pdfpakistan123#';
+// The admin password (built-in from secrets.json, or the admin's own changed
+// one) unlocks an expired/locked app: see services/admin_password.dart.
 
 /// Wraps the whole app: inside the licensed window (or after the admin unlocks
 /// this session) it shows [child]; otherwise it shows a lock screen that
@@ -61,9 +60,7 @@ class _LockScreenState extends State<_LockScreen> {
   }
 
   void _tryUnlock() {
-    final current =
-        LoginStore.instance.passwordOverride('admin') ?? _kAdminPassword;
-    if (_controller.text.trim() == current) {
+    if (isAdminPassword(_controller.text.trim())) {
       widget.onUnlock();
     } else {
       setState(() => _error = 'Admin password is wrong.');

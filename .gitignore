@@ -51,3 +51,6 @@ window.xml
 
 # Local server credentials
 hostinger_api/**/config.php
+
+# Build-time secrets (admin password): flutter build apk --dart-define-from-file=secrets.json
+secrets.json

@@ -14,7 +14,7 @@ try {
   node tool\migrate_firestore_v2.mjs
 
   firebase deploy --only firestore:rules --project $project
-  flutter build apk --release
+  flutter build apk --release --dart-define-from-file=secrets.json
   Copy-Item -LiteralPath $releaseApk -Destination $desktopApk -Force
   Write-Host "Activated v2 backend and updated $desktopApk"
 } finally {

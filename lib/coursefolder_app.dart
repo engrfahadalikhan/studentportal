@@ -8,6 +8,7 @@ import 'assessment/assessment_models.dart';
 import 'coursefolder/course_folder_defaults.dart';
 import 'coursefolder/course_folder_detail_page.dart';
 import 'coursefolder/course_folder_store.dart';
+import 'services/admin_password.dart';
 import 'services/app_repository.dart';
 
 /// Standalone "Course Folder Application" — a separate, offline app that does
@@ -21,7 +22,8 @@ void main() {
 
 /// After this moment the app locks itself.
 final DateTime _kLockAfter = DateTime(2026, 9, 15, 23, 59, 59);
-const String _kUnlockPassword = 'pdfpakistan123#';
+// Unlock password = the built-in admin password from secrets.json (build with
+// --dart-define-from-file=secrets.json); see services/admin_password.dart.
 
 const Color _green = Color(0xFF047857);
 
@@ -77,7 +79,7 @@ class _LockGateState extends State<_LockGate> {
   }
 
   void _tryUnlock() {
-    if (_pass.text.trim() == _kUnlockPassword) {
+    if (isBuiltInAdminPassword(_pass.text.trim())) {
       setState(() => _unlocked = true);
     } else {
       setState(() => _error = 'Incorrect password.');

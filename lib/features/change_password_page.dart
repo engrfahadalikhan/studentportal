@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../services/app_repository.dart';
 import '../services/device_binding_service.dart';
+import '../services/admin_password.dart';
 import '../services/login_store.dart';
 import '../ui/student_portal_shell.dart';
 
 /// Lets the currently logged-in user (admin / teacher / student) change their
 /// password. The new password is stored as an override that sign-in honors over
-/// the built-in default (pdfpakistan / aust12345 / 1234).
+/// the built-in default (admin: from secrets.json at build time; teacher /
+/// student: aust12345 / 1234).
 class ChangePasswordPage extends StatefulWidget {
   const ChangePasswordPage({super.key, required this.repository});
 
@@ -55,7 +57,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     _directReset = DeviceBindingService.instance.allowAll && !s.isAdmin;
     if (s.isAdmin) {
       _key = 'admin';
-      _currentPassword = store.passwordOverride(_key) ?? 'pdfpakistan123#';
+      _currentPassword = expectedAdminPassword();
       _who = 'Admin';
     } else if (s.isTeacher) {
       final t = s.teacher!;
@@ -89,7 +91,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    if (!_directReset && _current.text.trim() != _currentPassword) {
+    if (!_directReset &&
+        (_currentPassword.isEmpty ||
+            _current.text.trim() != _currentPassword)) {
       setState(() {
         _ok = false;
         _message = 'Current password is wrong.';
